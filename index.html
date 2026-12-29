@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-0E2jZ21cJhKSCLJDHqsK90XyL7kW+ht8/KuusYIiV7k='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-cUEljNSUWjQcuHwI8MgkPaY8e1SkFecyh3VOr+fuuz0='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -474,7 +474,7 @@ function helpView(){
   panel('Mouse',[['Scroll wheel','Zoom in and out where you point'],['Shift + wheel','Scroll the board'],['Drag empty space','Move around'],['Drag a card','Move it and its steps'],['Double-click empty space','New task'],['Right-click','Menu of actions'],['Pinch (phone)','Zoom in and out']]),
   panel('More board keys',[['+  −  0','Zoom in, out, normal size'],['F','Fit everything on screen'],['T','Tidy up'],['P','Stop or start floating'],['Arrow keys','Go card to card, or move around'],['Shift + arrows','Move the chosen card']]),
   panel('More card keys',[['Enter','Open the chosen card'],['Y','Due today'],['R','Rename'],['C','Fold or unfold'],['Del','Delete']]),
-  panel('Anywhere',[['1  2  3  4','Board, Dates, History, Help'],['Ctrl or ⌘ + Z','Undo the last done, delete or tidy'],['?','Open this Help screen']]),
+  panel('Anywhere',[[standalone?'1  2  3  4  5':'1  2  3  4',standalone?'Board, Dates, History, Help, Sync':'Board, Dates, History, Help'],...(standalone?[['S','Sync now']]:[]),['Ctrl or ⌘ + Z','Undo the last done, delete or tidy'],['?','Open this Help screen']]),
   !standalone&&backupPanel()]}
 let hovered=null;
 addEventListener('pointerover',e=>{hovered=e.target.closest?.('.float[data-id]')||null});
@@ -503,7 +503,8 @@ addEventListener('keydown',e=>{
  const focused=a?.closest?.('.float[data-id]'),el=focused||(hovered?.isConnected?hovered:null),c=el&&item(el.dataset.task,el.dataset.id);
  if(k==='n'){e.preventDefault();newTask();return}
  if(k==='?'){openHelp();return}
- if(['1','2','3','4'].includes(k)){show(['tasks','dates','history','help'][k-1]);return}
+ if(['1','2','3','4'].includes(k)||(k==='5'&&standalone)){show(['tasks','dates','history','help','sync'][k-1]);return}
+ if(k==='s'&&standalone){if(cfg.token)sync();else show('sync');return}
  if(!mapApi)return;
  if(k.startsWith('Arrow')){e.preventDefault();const[x,y]={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[k];
   if(e.shiftKey){if(c)change(c.t,c.n.id,v=>{v.ox=(v.ox||0)+x*20;v.oy=(v.oy||0)+y*20})}
