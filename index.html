@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-cUEljNSUWjQcuHwI8MgkPaY8e1SkFecyh3VOr+fuuz0='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-opHcdjXVGJJX7VmO7zAKZ8953JwWoadWKpcLK6GW+74='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -11,7 +11,7 @@
 </head>
 <body>
 <title>Next Step</title>
-<meta name="claude:search" content="A calm to-do app for people with ADHD. Every task and step floats on one board as a card, connected by arrows like a mind map. Cards can be dragged, and branches can be folded. Every task and step can have a date. Has a week view of dates, a history grouped by task with done times, keyboard shortcuts, mouse wheel zoom and a right-click menu.">
+<meta name="claude:search" content="A calm to-do app for people with ADHD. Every task and step floats on one board as a card, connected by arrows like a mind map. The board fits the screen, cards stay in their places, and branches can be folded. Every task and step can have a date. Has a week view of dates, a history grouped by task with done times, keyboard shortcuts, mouse wheel zoom and a right-click menu.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;600;700&display=swap">
 <style>
@@ -29,7 +29,7 @@ h2{font-size:15px;font-weight:600;color:var(--soft);margin:24px 4px 8px}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none;min-height:44px;padding:8px 16px;border-radius:14px}
 button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--go);outline-offset:2px}
-input[type=text],input[type=date]{background:var(--paper);border:2px solid var(--line);border-radius:14px;padding:10px 12px;min-width:0;min-height:48px}
+select,input[type=time],input[type=number],input[type=text],input[type=date]{background:var(--paper);border:2px solid var(--line);border-radius:14px;padding:10px 12px;min-width:0;min-height:48px}
 .btn{background:var(--paper);border:2px solid var(--line)}
 .primary{background:var(--go);color:var(--on-go);font-weight:600}
 .link{padding:8px 4px;color:var(--go);font-weight:600}
@@ -79,7 +79,7 @@ body.mapping{padding-bottom:0}
 .plane{position:absolute;left:0;top:0;transform-origin:0 0}
 .plane svg{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
 .plane path.wire{fill:none;stroke:var(--soft);stroke-width:2.5}
-.float{position:absolute;width:168px;background:var(--paper);border:3px solid var(--note,var(--line));border-radius:18px;box-shadow:0 8px 18px #17224d2b;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+.float{position:absolute;width:168px;background:var(--paper);border:3px solid var(--note,var(--line));border-radius:18px;box-shadow:0 8px 18px #17224d2b;user-select:none;-webkit-user-select:none}
 .float.tint{background:var(--note)}
 .float.hub{background:var(--ink);color:var(--bg);border-color:var(--ink);text-align:center;padding:14px;font-weight:700;cursor:default}
 .float.lift{z-index:3;box-shadow:0 18px 32px #17224d55}
@@ -108,8 +108,19 @@ dt{font-weight:600}dd{margin:0}
 .panel input[type=password]{background:var(--paper);border:2px solid var(--line);border-radius:14px;padding:10px 12px;min-height:48px;font:inherit;color:inherit}
 textarea{font:inherit;color:inherit;background:var(--paper);border:2px solid var(--line);border-radius:14px;padding:10px 12px;min-height:88px}
 .err{color:var(--late);font-weight:600}
+.rem{display:grid;gap:10px}
+.rem .bar{gap:6px}
+.rem input[type=number]{width:84px}
+.rem label.check{display:flex;gap:10px;align-items:center;min-height:44px}
+.rem input[type=checkbox]{width:22px;height:22px;accent-color:var(--go)}
+.rem ol{margin:0;padding-left:22px}
+.alerts{position:fixed;left:12px;right:12px;top:calc(8px + env(safe-area-inset-top,0px));max-width:560px;margin:0 auto;z-index:7;display:grid;gap:8px;max-height:60dvh;overflow:auto}
+.alert{background:var(--sun);color:var(--on-sun);border-radius:18px;padding:12px 14px;box-shadow:0 10px 24px #0005;font-weight:600}
+.alert .bar{margin-top:8px}
+.alert button{background:#fff;color:#17224d}
 </style>
 <main class="wrap" id="view"></main>
+<div class="alerts" id="alerts" role="alert"></div>
 <div class="toast" id="toast" role="status" hidden></div>
 <div class="menu" id="menu" role="menu" hidden></div>
 <div class="dock">
@@ -122,7 +133,7 @@ textarea{font:inherit;color:inherit;background:var(--paper);border:2px solid var
 </div>
 <script>
 const $=id=>document.getElementById(id);
-function h(tag,props,...kids){const e=document.createElement(tag);for(const k in props||{}){const v=props[k];if(k.startsWith('on'))e[k]=v;else if(k==='class')e.className=v;else if(k==='style')e.style.cssText=v;else if(k in e)e[k]=v;else e.setAttribute(k,v)}e.append(...kids.flat().filter(x=>x!=null&&x!==false));return e}
+function h(tag,props,...kids){const e=document.createElement(tag);for(const k in props||{}){const v=props[k];if(k.startsWith('on'))e[k]=v;else if(k==='class')e.className=v;else if(k==='style')e.style.cssText=v;else if(k in e)e[k]=v;else e.setAttribute(k,v)}e.append(...kids.flat(Infinity).filter(x=>x!=null&&x!==false));return e}
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const plus=n=>{const d=new Date();d.setDate(d.getDate()+n);return iso(d)};
@@ -165,6 +176,16 @@ function ratio(n){if(n.done)return 1;const k=kids(n);return k.length?k.reduce((a
 const short=d=>new Date(d+'T00:00').toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'});
 const nice=d=>d===plus(0)?'Today':d===plus(1)?'Tomorrow':short(d);
 const tint=t=>' tint c'+[...tasks].sort((a,b)=>a.created-b.created).findIndex(x=>x.id===t.id)%5;
+const clock=hm=>new Date('2000-01-01T'+hm).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+const dueMs=n=>n.due&&n.time?new Date(n.due+'T'+n.time).getTime():null;
+const isLate=n=>!!n.due&&(n.time?dueMs(n)<Date.now():n.due<plus(0));
+const when=n=>(isLate(n)?'Late, was '+short(n.due):nice(n.due))+(n.time?', '+clock(n.time):'');
+function setWhen(x,patch){Object.assign(x,patch);if(!x.due){delete x.time;delete x.rem}x.remSet=Date.now()}
+const UNIT={min:1,hour:60,day:1440};
+/* reminder times: repeats starting "lead" before the due time, then the due time itself */
+function reminderTimes(n){const due=dueMs(n);if(due==null)return[];const all=[due],r=n.rem;
+ if(r){let t=due-r.lead*UNIT[r.leadUnit]*60000;for(let i=0;i<r.count;i++){all.push(t);t+=(r.gaps?.[i]??r.gap*UNIT[r.gapUnit])*60000}}
+ return[...new Set(all)].sort((a,b)=>a-b)}
 const stamp=ms=>ms?new Date(ms).toLocaleString(undefined,{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):'time not recorded';
 
 let toastT,lastUndo=null;
@@ -176,31 +197,34 @@ function remove(t,id){const before=copy(t);
  if(id===t.id){here=null;put({...copy(t),deletedAt:Date.now()});toast('Moved to History.',()=>put(before))}
  else{here={task:t.id,node:find(t,id).at(-2).id};change(t,id,(x,up)=>{up.steps=up.steps.filter(c=>c.id!==id)});toast('Step removed.',()=>put(before))}}
 
-function show(v){view=v;here=null;target=null;renaming=false;sure=false;day=null;resetAdd();try{localStorage.setItem('view2',v)}catch{}scrollTo(0,0);render()}
+function show(v){autoFit=true;view=v;here=null;target=null;renaming=false;sure=false;day=null;resetAdd();try{localStorage.setItem('view2',v)}catch{}scrollTo(0,0);render()}
 function openItem(t,id){target=null;if(view!=='history')view='tasks';here={task:t.id,node:id};renaming=false;sure=false;resetAdd();scrollTo(0,0);render()}
 
 /* date buttons, used when adding and when editing */
 function dateButtons(value,pick,key){
  const b=(name,d)=>h('button',{type:'button',class:'btn','aria-pressed':String(value===d),onclick:()=>pick(value===d?null:d)},name);
  return[b('Today',plus(0)),b('Tomorrow',plus(1)),h('input',{type:'date',id:key,value:value||'','aria-label':'Pick a date',onchange:e=>pick(e.target.value||null)})]}
-function drawNewDates(){$('newdates').hidden=!$('new').value&&!newDue;$('newdates').replaceChildren(...dateButtons(newDue,d=>{newDue=d;drawNewDates()},'newdue'))}
-function resetAdd(){newDue=null;$('new').value='';drawNewDates()}
+let newTime='';
+const timeInput=(id,value,pick)=>h('input',{type:'time',id,value:value||'','aria-label':'Time',onchange:e=>pick(e.target.value)});
+function drawNewDates(){$('newdates').hidden=!$('new').value&&!newDue&&!newTime;$('newdates').replaceChildren(...dateButtons(newDue,d=>{newDue=d;if(!d)newTime='';drawNewDates()},'newdue'),timeInput('newtime',newTime,v=>{newTime=v;if(v&&!newDue)newDue=plus(0);drawNewDates()}))}
+const newWhen=()=>({due:newDue,...(newDue&&newTime&&{time:newTime,remSet:Date.now()})});
+function resetAdd(){newTime='';newDue=null;$('new').value='';drawNewDates()}
 $('new').oninput=()=>{if($('newdates').hidden===!!$('new').value)drawNewDates()};
 $('add').onsubmit=e=>{e.preventDefault();const name=$('new').value.trim();if(!ready||!name){$('new').focus();return}
  const at=here||target,t=at&&tasks.find(x=>x.id===at.task);
- if(t){change(t,at.node,x=>{mark(x,false);x.steps=[...kids(x),{id:uid(),text:name,done:false,due:newDue}]});resetAdd();$('new').focus()}
- else{const n={id:uid(),title:name,due:newDue,done:false,created:Date.now(),steps:[]};resetAdd();put(n)}};
+ if(t){change(t,at.node,x=>{mark(x,false);x.steps=[...kids(x),{id:uid(),text:name,done:false,...newWhen()}]});resetAdd();$('new').focus()}
+ else{const n={id:uid(),title:name,...newWhen(),done:false,created:Date.now(),steps:[]};resetAdd();put(n)}};
 $('untarget').onclick=()=>{target=null;render();$('new').focus()};
 
 /* one row: ring shows how much is finished inside, tapping the name goes inside */
 function row(t,n,opts={}){const k=kids(n),d=n.due,past=opts.past;
- const info=opts.noinfo?'':n.done?'Done '+stamp(n.doneAt):d?(d<plus(0)?'Late, was '+short(d):nice(d)):'';
+ const info=opts.noinfo?'':n.done?'Done '+stamp(n.doneAt):d?when(n):'';
  return h('div',{class:'row'+(n.done?' done':'')+(n===t||opts.task?tint(t):'')},
   h('button',{class:'ring'+(n.done?' on':''),disabled:!!past,'aria-label':(n.done?'Mark not done: ':'Mark done: ')+label(n),onclick:()=>toggle(t,n.id)},h('i',{style:`--p:${Math.round(ratio(n)*360)}deg`},n.done?'✓':'')),
   h('button',{class:'go',onclick:()=>openItem(t,n.id)},
    h('span',null,h('span',{class:'name'},label(n)),
     opts.where&&h('small',null,opts.where),
-    info&&h('small',{class:n.done?'':d<plus(0)?'late':d===plus(0)?'today':''},info)),
+    info&&h('small',{class:n.done?'':isLate(n)?'late':d===plus(0)?'today':''},info)),
    k.length>0&&h('small',null,`${k.filter(c=>c.done).length}/${k.length}`),
    h('span',{class:'chev','aria-hidden':'true'},'›')))}
 
@@ -208,7 +232,7 @@ function row(t,n,opts={}){const k=kids(n),d=n.due,past=opts.past;
 const W=168,GAPX=56,GAPY=18;
 let closed=new Set();try{closed=new Set(JSON.parse(localStorage.getItem('closed'))||[])}catch{}
 function fold(id){closed.has(id)?closed.delete(id):closed.add(id);try{localStorage.setItem('closed',JSON.stringify([...closed]))}catch{}render()}
-let dragging=false,draw=null,target=null,zoom=1,scrollAt={x:0,y:0},floating=!matchMedia('(prefers-reduced-motion:reduce)').matches;
+let dragging=false,draw=null,target=null,zoom=1,autoFit=true,scrollAt={x:0,y:0},floating=!matchMedia('(prefers-reduced-motion:reduce)').matches;
 try{const f=localStorage.getItem('floating');if(f)floating=f==='1'}catch{}
 function mapView(){
  const list=live().sort((a,b)=>a.created-b.created);
@@ -221,10 +245,10 @@ function mapView(){
   const hub=!n,k=hub?list:closed.has(n.id)?[]:kids(n);let el;
   if(hub)el=h('div',{class:'float hub'},'My tasks');
   else{const d=n.due,all=kids(n).length,shut=closed.has(n.id);
-   const info=n.done?'Done '+stamp(n.doneAt):d?(d<plus(0)?'Late, was '+short(d):nice(d)):'';
+   const info=n.done?'Done '+stamp(n.doneAt):d?when(n):'';
    el=h('div',{'data-id':n.id,'data-task':t.id,class:'float'+(n===t?tint(t):' '+tint(t).split(' ').pop())+(n.done?' done':'')+(target?.node===n.id?' picked':'')},
     h('button',{class:'go',id:'n-'+n.id,onclick:()=>openItem(t,n.id)},
-     h('span',{class:'name'},label(n)),info&&h('small',{class:n.done?'':d<plus(0)?'late':d===plus(0)?'today':''},info)),
+     h('span',{class:'name'},label(n)),info&&h('small',{class:n.done?'':isLate(n)?'late':d===plus(0)?'today':''},info)),
     h('div',{class:'tools'},
      h('button',{class:'ring'+(n.done?' on':''),'aria-label':(n.done?'Mark not done: ':'Mark done: ')+label(n),onclick:()=>toggle(t,n.id)},h('i',{style:`--p:${Math.round(ratio(n)*360)}deg`},n.done?'✓':'')),
      all>0&&h('button',{'aria-label':(shut?'Show':'Hide')+' steps under '+label(n),'aria-expanded':String(!shut),onclick:()=>fold(n.id)},shut?'▸ '+all:'▾'),
@@ -238,34 +262,25 @@ function mapView(){
   (function auto(o){const H=o.el.offsetHeight,start=cursor;o.h=H;o.ax=24+o.depth*(W+GAPX);
    if(!o.kids.length){o.ay=cursor;cursor+=H+GAPY;return}
    o.kids.forEach(auto);const a=o.kids[0],b=o.kids.at(-1);o.ay=Math.max(start,(a.ay+a.h/2+b.ay+b.h/2)/2-H/2);cursor=Math.max(cursor,o.ay+H+GAPY)})(root);
-  /* a dragged card carries its whole branch with it */
-  (function shift(o,x,y){x+=o.n?.ox||0;y+=o.n?.oy||0;o.x=Math.max(0,o.ax+x);o.y=Math.max(0,o.ay+y);o.el.style.left=o.x+'px';o.el.style.top=o.y+'px';o.kids.forEach(c=>shift(c,x,y))})(root,0,0);
+  for(const o of nodes){o.x=o.ax;o.y=o.ay;o.el.style.left=o.x+'px';o.el.style.top=o.y+'px'}
   size()}
  function size(){const w=Math.max(...nodes.map(o=>o.x+W))+80,H=Math.max(...nodes.map(o=>o.y+o.h))+80;
   plane.style.width=w+'px';plane.style.height=H+'px';plane.style.transform=`scale(${zoom})`;sizer.style.width=w*zoom+'px';sizer.style.height=H*zoom+'px'}
  function paint(ms){
-  for(const o of nodes){o.bob=floating&&!o.held?Math.sin(ms/900+o.phase)*4:0;o.el.style.transform=`translateY(${o.bob}px)`}
+  for(const o of nodes){o.bob=floating?Math.sin(ms/900+o.phase)*4:0;o.el.style.transform=`translateY(${o.bob}px)`}
   for(const o of nodes){if(!o.wire)continue;const a=o.parent,x1=a.x+W,y1=a.y+a.h/2+a.bob,x2=o.x-3,y2=o.y+o.h/2+o.bob,c=Math.max(30,Math.abs(x2-x1)/2);
    o.wire.setAttribute('d',`M${x1} ${y1}C${x1+c} ${y1} ${x2-c} ${y2} ${x2} ${y2}`)}}
- /* drag a card to move its branch; drag empty space to pan with a mouse (touch pans by itself) */
+ /* mouse drag moves the view, never the cards (touch scrolls by itself) */
  map.onpointerdown=e=>{
-  if(e.button)return;const card=e.target.closest('.float'),o=nodes.find(x=>x.el===card);
-  if(e.target.closest('.tools'))return;
-  if(!o&&e.pointerType!=='mouse')return;
-  const move=o&&o.n,sx=e.clientX,sy=e.clientY,sl=map.scrollLeft,st=map.scrollTop;let moved=false,branch=[];
-  if(move){(function all(x){branch.push({o:x,x:x.x,y:x.y});x.kids.forEach(all)})(o)}
-  const onMove=m=>{const dx=m.clientX-sx,dy=m.clientY-sy;if(!moved&&Math.hypot(dx,dy)<6)return;moved=true;
-   if(!move){map.scrollLeft=sl-dx;map.scrollTop=st-dy;return}
-   dragging=true;card.classList.add('lift');
-   for(const b of branch){b.o.held=true;b.o.x=Math.max(0,b.x+dx/zoom);b.o.y=Math.max(0,b.y+dy/zoom);b.o.el.style.left=b.o.x+'px';b.o.el.style.top=b.o.y+'px'}size();paint(performance.now())};
-  const onUp=()=>{removeEventListener('pointermove',onMove);removeEventListener('pointerup',onUp);removeEventListener('pointercancel',onUp);
-   if(!moved)return;
-   const stop=c=>{c.stopPropagation();c.preventDefault()};addEventListener('click',stop,{capture:true,once:true});setTimeout(()=>removeEventListener('click',stop,true),50);
-   if(!move)return;dragging=false;const dx=o.x-branch[0].x,dy=o.y-branch[0].y;change(o.t,o.n.id,v=>{v.ox=(v.ox||0)+dx;v.oy=(v.oy||0)+dy})};
+  if(e.button||e.pointerType!=='mouse'||e.target.closest('.tools'))return;
+  const sx=e.clientX,sy=e.clientY,sl=map.scrollLeft,st=map.scrollTop;let moved=false;
+  const onMove=m=>{const dx=m.clientX-sx,dy=m.clientY-sy;if(!moved&&Math.hypot(dx,dy)<6)return;moved=dragging=true;map.scrollLeft=sl-dx;map.scrollTop=st-dy};
+  const onUp=()=>{removeEventListener('pointermove',onMove);removeEventListener('pointerup',onUp);removeEventListener('pointercancel',onUp);dragging=false;
+   if(!moved)return;const stop=c=>{c.stopPropagation();c.preventDefault()};addEventListener('click',stop,{capture:true,once:true});setTimeout(()=>removeEventListener('click',stop,true),50)};
   addEventListener('pointermove',onMove);addEventListener('pointerup',onUp);addEventListener('pointercancel',onUp)};
  map.onscroll=()=>{scrollAt={x:map.scrollLeft,y:map.scrollTop}};
- const setZoom=(z,cx=map.clientWidth/2,cy=map.clientHeight/2)=>{z=Math.min(1.6,Math.max(.3,z));const px=(map.scrollLeft+cx)/zoom,py=(map.scrollTop+cy)/zoom;zoom=z;size();map.scrollLeft=px*z-cx;map.scrollTop=py*z-cy};
- const fit=()=>{const w=Math.max(...nodes.map(o=>o.x+W))+24,H=Math.max(...nodes.map(o=>o.y+o.h))+24;zoom=Math.min(1,Math.max(.3,Math.min(map.clientWidth/w,map.clientHeight/H)));size();map.scrollLeft=map.scrollTop=0};
+ const setZoom=(z,cx=map.clientWidth/2,cy=map.clientHeight/2)=>{autoFit=false;z=Math.min(1.6,Math.max(Math.min(.3,zoom),z));const px=(map.scrollLeft+cx)/zoom,py=(map.scrollTop+cy)/zoom;zoom=z;size();map.scrollLeft=px*z-cx;map.scrollTop=py*z-cy};
+ const fit=()=>{autoFit=true;const w=Math.max(...nodes.map(o=>o.x+W))+24,H=Math.max(...nodes.map(o=>o.y+o.h))+24;zoom=Math.min(1,map.clientWidth/w,map.clientHeight/H);size();map.scrollLeft=map.scrollTop=0};
  const at=(x,y)=>{const r=map.getBoundingClientRect();return[x-r.left,y-r.top]};
  map.addEventListener('wheel',e=>{if(e.shiftKey)return;e.preventDefault();const d=e.deltaMode===1?e.deltaY*30:e.deltaY;setZoom(zoom*Math.exp(-Math.max(-60,Math.min(60,d))*(e.ctrlKey?.012:.002)),...at(e.clientX,e.clientY))},{passive:false});
  let pinch=0;
@@ -273,17 +288,15 @@ function mapView(){
  map.addEventListener('touchend',()=>pinch=0);
  map.ondblclick=e=>{if(!e.target.closest('.float'))newTask()};
  map.oncontextmenu=e=>{const o=nodes.find(x=>x.el===e.target.closest('.float'));e.preventDefault();openMenu(o?.n?o:null,e.clientX,e.clientY)};
- const tidy=()=>{const before=list.map(copy);list.forEach(t=>{const n=copy(t);walk(n).forEach(x=>{delete x.n.ox;delete x.n.oy});put(n)});toast('Cards tidied.',()=>before.forEach(put))};
  const controls=h('div',{class:'controls'},
   h('button',{class:'btn','aria-label':'Zoom out',onclick:()=>setZoom(zoom-.2)},'−'),
   h('button',{class:'btn','aria-label':'Zoom in',onclick:()=>setZoom(zoom+.2)},'+'),
   h('button',{class:'btn','aria-pressed':String(floating),onclick:()=>{floating=!floating;try{localStorage.setItem('floating',floating?'1':'0')}catch{}render()}},floating?'Stop floating':'Float'),
-  h('button',{class:'btn',onclick:tidy},'Tidy up'),
   h('button',{class:'btn',onclick:fit},'Fit'),
   h('button',{class:'btn','aria-label':'Shortcuts and mouse help',onclick:openHelp},'?'));
- mapApi={zoomBy:f=>setZoom(zoom*f),reset:()=>setZoom(1),fit,tidy,pan:(x,y)=>map.scrollBy(x,y)};
+ mapApi={zoomBy:f=>setZoom(zoom*f),reset:()=>setZoom(1),fit,pan:(x,y)=>map.scrollBy(x,y)};
  queueMicrotask(()=>{map.style.height=Math.max(280,innerHeight-map.getBoundingClientRect().top-scrollY-document.querySelector('.dock').offsetHeight-10)+'px';
-  place();map.scrollLeft=scrollAt.x;map.scrollTop=scrollAt.y;paint(performance.now());draw=paint});
+  place();if(autoFit)fit();else{map.scrollLeft=scrollAt.x;map.scrollTop=scrollAt.y}paint(performance.now());draw=paint});
  return[h('div',{class:'head'},h('h1',null,'My board'),controls),map]}
 (function loop(ms){if(floating&&draw&&!dragging)draw(ms);requestAnimationFrame(loop)})(0);
 let onResize;
@@ -303,22 +316,23 @@ function itemView(t,path){const n=path.at(-1),up=path.at(-2),gone=!!(t.done||t.d
   title=h('form',{class:'bar',onsubmit:e=>{e.preventDefault();const v=inp.value.trim();renaming=false;if(v)change(t,n.id,x=>{x[isTask?'title':'text']=v});else render()}},inp,h('button',{class:'primary'},'Save'))}
  return[back,h('div',{class:'banner'+tint(t)},title),
   past?h('p',{class:'quiet'},t.deletedAt?'Deleted '+stamp(t.deletedAt):n.done?'Finished '+stamp(n.doneAt):'Not finished yet'):
-   h('div',{class:'bar chips'},dateButtons(n.due||null,d=>change(t,n.id,x=>{x.due=d}),'due')),
+   h('div',{class:'bar chips'},dateButtons(n.due||null,d=>change(t,n.id,x=>setWhen(x,{due:d})),'due'),timeInput('time',n.time,v=>change(t,n.id,x=>setWhen(x,{time:v,due:x.due||(v?plus(0):null)})))),
   !past&&h('div',{class:'bar'},
    h('button',{class:'link',onclick:()=>toggle(t,n.id)},n.done?'Not done':'Mark done'),
    h('button',{class:'link',onclick:()=>{renaming=true;render();$('rename').focus()}},'Rename'),
    h('button',{class:'link quiet',onclick:()=>remove(t,n.id)},'Delete')),
+  !past&&!n.done&&reminderPanel(t,n),
   h('h2',null,kids(n).length?'Steps inside':'No smaller steps yet'),
   h('div',{class:'list'},open.map(c=>row(t,c,{past}))),
   done.length>0&&h('details',null,h('summary',null,`Done (${done.length})`),h('div',{class:'list'},done.map(c=>row(t,c)))),
   past&&!gone&&h('button',{class:'link',onclick:()=>{view='tasks';render()}},'Open in Tasks'),
   gone&&isTask&&h('div',{class:'bar',style:'margin-top:20px'},
-   h('button',{class:'primary',onclick:()=>{if(t.deletedAt){const c=copy(t);delete c.deletedAt;put(c)}else{const c={...copy(t),id:uid(),created:Date.now(),due:null,pin:0};walk(c).forEach(x=>{x.n.due=null;mark(x.n,false)});put(c)}show('tasks')}},t.deletedAt?'Restore':'Do again'),
+   h('button',{class:'primary',onclick:()=>{if(t.deletedAt){const c=copy(t);delete c.deletedAt;put(c)}else{const c={...copy(t),id:uid(),created:Date.now(),due:null,pin:0};walk(c).forEach(x=>{x.n.due=null;delete x.n.time;delete x.n.rem;mark(x.n,false)});put(c)}show('tasks')}},t.deletedAt?'Restore':'Do again'),
    h('button',{class:'link quiet',onclick:()=>{if(sure){here=null;view='history';sure=false;drop(t)}else{sure=true;render()}}},sure?'Tap again to erase for good':'Erase'))]}
 
 function datesView(){
- const all=live().flatMap(t=>walk(t)).filter(x=>!x.n.done&&x.n.due).sort((a,b)=>a.n.due.localeCompare(b.n.due));
- const sel=day||plus(0),late=all.filter(x=>x.n.due<plus(0)),on=all.filter(x=>x.n.due===sel);
+ const all=live().flatMap(t=>walk(t)).filter(x=>!x.n.done&&x.n.due).sort((a,b)=>(a.n.due+(a.n.time||'99')).localeCompare(b.n.due+(b.n.time||'99')));
+ const sel=day||plus(0),late=all.filter(x=>x.n.due<plus(0)||(x.n.due===plus(0)&&isLate(x.n))),on=all.filter(x=>x.n.due===sel&&!(sel===plus(0)&&isLate(x.n)));
  const next=all.filter(x=>x.n.due>sel).slice(0,5);
  const rows=list=>h('div',{class:'list'},list.map(x=>row(x.t,x.n,{where:x.path.slice(0,-1).map(label).join(' › ')})));
  return[h('h1',null,'Dates'),
@@ -433,6 +447,73 @@ addEventListener('online',()=>sync());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastTry>8000)sync()});
 addEventListener('storage',e=>{if(!col&&e.key===LOCAL){loadLocal();render()}});
 
+/* ---------- reminders and notifications ---------- */
+const canNotify=standalone&&'Notification' in window;
+function askNotify(){Notification.requestPermission().then(render,render)}
+function notifyRow(){
+ if(!canNotify)return h('p',{class:'quiet'},standalone?'This browser cannot show notifications. Reminders appear inside the app while it is open.':'Phone notifications work in your GitHub version. Here, reminders appear inside the app while it is open.');
+ if(Notification.permission==='granted')return h('p',{class:'quiet'},'Notifications are on. Keep the app open or in the background.');
+ if(Notification.permission==='denied')return h('p',{class:'quiet'},'Notifications are blocked. Allow them in your browser’s site settings.');
+ return h('button',{type:'button',class:'primary',onclick:askNotify},'Turn on notifications')}
+function reminderPanel(t,n){
+ if(!n.time)return h('section',{class:'panel'},h('h2',null,'Reminders'),h('p',null,'Add a time to be reminded.'));
+ const r=n.rem,save=patch=>change(t,n.id,x=>setWhen(x,{rem:patch}));
+ const num=(id,value,min,max,label,fn)=>h('input',{type:'number',id,value:String(value),min:String(min),max:String(max),inputMode:'numeric','aria-label':label,onchange:e=>{const v=Math.min(max,Math.max(min,Math.round(+e.target.value)||min));fn(v)}});
+ const unit=(id,value,label,fn)=>{const el=h('select',{id,'aria-label':label,onchange:e=>fn(e.target.value)},[['min','minutes'],['hour','hours'],['day','days']].map(([v,text])=>h('option',{value:v},text)));el.value=value;return el};
+ const times=reminderTimes(n),ahead=times.filter(x=>x>Date.now());
+ return h('section',{class:'panel rem'},h('h2',null,'Reminders'),
+  h('label',{class:'check'},h('input',{type:'checkbox',id:'rem-on',checked:!!r,onchange:e=>save(e.target.checked?{lead:30,leadUnit:'min',count:3,gap:10,gapUnit:'min'}:null)}),'Also remind me before'),
+  r&&[h('div',{class:'bar'},'Start',num('rem-lead',r.lead,0,999,'How long before',v=>save({...r,lead:v})),unit('rem-leadunit',r.leadUnit,'Unit before',v=>save({...r,leadUnit:v})),'before'),
+   h('div',{class:'bar'},'Remind',num('rem-count',r.count,1,50,'Number of reminders',v=>save({...r,count:v,gaps:r.gaps&&Array.from({length:v-1},(_,i)=>r.gaps[i]??r.gap*UNIT[r.gapUnit])})),r.count===1?'time':'times'),
+   r.count>1&&!r.gaps&&h('div',{class:'bar'},'Every',num('rem-gap',r.gap,1,999,'Gap between reminders',v=>save({...r,gap:v})),unit('rem-gapunit',r.gapUnit,'Gap unit',v=>save({...r,gapUnit:v}))),
+   r.count>1&&h('label',{class:'check'},h('input',{type:'checkbox',id:'rem-custom',checked:!!r.gaps,onchange:e=>save({...r,gaps:e.target.checked?Array(r.count-1).fill(r.gap*UNIT[r.gapUnit]):null})}),'Different gap each time'),
+   r.gaps&&r.gaps.slice(0,r.count-1).map((g,i)=>h('div',{class:'bar'},`Gap ${i+1} to ${i+2}:`,num('rem-g'+i,g,1,100000,`Minutes between reminder ${i+1} and ${i+2}`,v=>{const gaps=[...r.gaps];gaps[i]=v;save({...r,gaps})}),'minutes'))],
+  h('p',null,ahead.length?'You will be reminded:':'No reminders left. Pick a later time.'),
+  ahead.length>0&&h('ol',null,ahead.map(x=>h('li',null,stamp(x)+(x===dueMs(n)?' (due)':'')))),
+  notifyRow(),
+  standalone&&ahead.length>0&&[h('button',{type:'button',class:'btn',onclick:()=>toCalendar(t,n,ahead)},'Add to phone calendar'),h('p',{class:'quiet'},'Use this to be reminded even when the app is closed.')])}
+/* calendar file: one short event with an alarm for each reminder */
+function toCalendar(t,n,times){
+ const z=ms=>new Date(ms).toISOString().replace(/[-:]/g,'').slice(0,15)+'Z',esc=x=>x.replace(/[\\;,]/g,'\\$&').replace(/\r?\n/g,' ');
+ const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Next Step//EN',...times.flatMap((ms,i)=>['BEGIN:VEVENT',`UID:${n.id}-${i}@next-step`,'DTSTAMP:'+z(Date.now()),'DTSTART:'+z(ms),'DTEND:'+z(ms+300000),'SUMMARY:'+esc(label(n)),'DESCRIPTION:'+esc('Due '+stamp(dueMs(n))),'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+esc(label(n)),'TRIGGER:PT0S','END:VALARM','END:VEVENT']),'END:VCALENDAR'];
+ const url=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/calendar'})),a=h('a',{href:url,download:'reminders.ics'});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000)}
+let fired={};try{fired=JSON.parse(localStorage.getItem('nextstep-fired'))||{}}catch{}
+const ringing=new Map();
+function drawAlerts(){
+ for(const[id,a]of ringing){const c=item(a.task,id);if(!c||c.n.done||c.t.deletedAt)ringing.delete(id)}
+ $('alerts').replaceChildren(...[...ringing].map(([id,a])=>{const c=item(a.task,id);return h('div',{class:'alert'},label(c.n),h('div',null,'Due '+stamp(dueMs(c.n))),
+  h('div',{class:'bar'},h('button',{onclick:()=>{ringing.delete(id);toggle(c.t,id);drawAlerts()}},'Done'),h('button',{onclick:()=>{ringing.delete(id);openItem(c.t,id);drawAlerts()}},'Open'),h('button',{onclick:()=>{ringing.delete(id);drawAlerts()}},'OK')))}))}
+function popup(n){
+ if(!canNotify||Notification.permission!=='granted')return;
+ const title=label(n),opts={body:'Due '+stamp(dueMs(n)),tag:'next-step-'+n.id,renotify:true,icon:'icon-192.png'};
+ const plain=()=>{try{new Notification(title,opts)}catch{}};
+ if(standalone&&navigator.serviceWorker)navigator.serviceWorker.getRegistration().then(reg=>reg?.active?reg.showNotification(title,opts):plain()).catch(plain);else plain()}
+/* a reminder missed by less than a day still shows once when the app comes back */
+function checkReminders(){if(!ready)return;const now=Date.now();let found=false;
+ for(const t of live())for(const{n}of walk(t)){if(n.done)continue;
+  const due=reminderTimes(n).filter(x=>x<=now&&x>now-86400000&&x>=Math.floor((n.remSet||0)/60000)*60000&&!fired[n.id+'|'+x]);
+  if(!due.length)continue;due.forEach(x=>fired[n.id+'|'+x]=x);found=true;ringing.set(n.id,{task:t.id});popup(n);navigator.vibrate?.(200)}
+ if(found){for(const k in fired)if(fired[k]<now-172800000)delete fired[k];try{localStorage.setItem('nextstep-fired',JSON.stringify(fired))}catch{}}
+ drawAlerts()}
+setInterval(checkReminders,10000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkReminders()});
+
+/* ---------- phone back button: go to the previous screen instead of leaving ---------- */
+const route=()=>JSON.stringify([view,here]);
+let trail=[],goingBack=false,popping=false;
+function remember(){
+ if(popping||goingBack)return;const r=route();
+ try{
+  if(!trail.length){trail=[r];history.replaceState({i:0,view,here},'');return}
+  if(trail.at(-1)===r)return;
+  if(trail.at(-2)===r){goingBack=true;trail.pop();history.back();return}
+  trail.push(r);history.pushState({i:trail.length-1,view,here},'')
+ }catch{}}
+addEventListener('popstate',e=>{const st=e.state;if(!st)return;
+ if(goingBack){goingBack=false;remember();return}
+ view=st.view;here=st.here;target=null;renaming=false;sure=false;$('menu').hidden=true;document.activeElement?.blur();resetAdd();
+ trail.length=st.i+1;trail[st.i]=route();popping=true;render();popping=false;trail[st.i]=route()});
+
 function render(){
  if(dragging)return;draw=null;mapApi=null;$('menu').hidden=true;
  const onMap=view==='tasks'&&!here&&ready;$('view').classList.toggle('wide',onMap);document.body.classList.toggle('mapping',onMap);
@@ -446,6 +527,7 @@ function render(){
  if(!pp)target=null;$('untarget').hidden=!pp;
  const hint=path?'Add a step inside this':pp?'Add a step under '+label(pp.at(-1)):'Add a new task';$('new').placeholder=hint;$('new').setAttribute('aria-label',hint);
  if(keep&&$(keep.id)){const e=$(keep.id);if(e.type==='text')e.value=keep.v;e.focus()}
+ if(ready){remember();drawAlerts()}
 }
 /* keyboard and mouse shortcuts */
 var mapApi=null;
@@ -456,12 +538,12 @@ const actions={
  open:['Open','Enter',c=>openItem(c.t,c.n.id)],
  add:['Add a step under it','A',c=>{if(c.path.length>MAX)return;target={task:c.t.id,node:c.n.id};closed.delete(c.n.id);render();$('new').focus()}],
  done:['Done / not done','D',c=>toggle(c.t,c.n.id)],
- today:['Due today','Y',c=>change(c.t,c.n.id,x=>{x.due=plus(0)})],
+ today:['Due today','Y',c=>change(c.t,c.n.id,x=>setWhen(x,{due:plus(0)}))],
  rename:['Rename','R',c=>{openItem(c.t,c.n.id);renaming=true;render();$('rename').focus()}],
  fold:['Fold or unfold','C',c=>{if(kids(c.n).length)fold(c.n.id)}],
  del:['Delete','Del',c=>{const was=here;remove(c.t,c.n.id);here=was;render()}]};
 function openMenu(o,x,y){const m=$('menu'),c=o&&item(o.t.id,o.n.id);
- const list=c?Object.values(actions).map(([name,key,run])=>[name+'  ('+key+')',()=>run(c)]):[['New task  (N)',newTask],['Fit everything  (F)',()=>mapApi?.fit()],['Tidy up  (T)',()=>mapApi?.tidy()],['Shortcuts  (?)',openHelp]];
+ const list=c?Object.values(actions).map(([name,key,run])=>[name+'  ('+key+')',()=>run(c)]):[['New task  (N)',newTask],['Fit everything  (F)',()=>mapApi?.fit()],['Shortcuts  (?)',openHelp]];
  m.replaceChildren(...list.map(([name,run])=>h('button',{type:'button',role:'menuitem',onclick:()=>{m.hidden=true;run()}},name)));
  m.hidden=false;m.style.left=Math.max(8,Math.min(x,innerWidth-m.offsetWidth-8))+'px';m.style.top=Math.max(8,Math.min(y,innerHeight-m.offsetHeight-8))+'px';m.firstChild.focus()}
 addEventListener('pointerdown',e=>{if(!$('menu').contains(e.target))$('menu').hidden=true},true);
@@ -469,12 +551,13 @@ function openHelp(){show('help')}
 function helpView(){
  const panel=(title,list)=>h('section',{class:'panel'},h('h2',null,title),h('dl',null,list.flatMap(([k,v])=>[h('dt',null,k),h('dd',null,v)])));
  return[h('h1',null,'Help'),
-  panel('How it works',[['Add','Type in the box at the bottom of the board'],['+ on a card','Add a step under it'],['Circle','Mark it done'],['Card name','Set a date, rename or delete'],['History','Finished tasks, with date and time']]),
+  panel('How it works',[['Add','Type in the box at the bottom of the board'],['+ on a card','Add a step under it'],['Circle','Mark it done'],['Card name','Set a date, rename or delete'],['History','Finished tasks, with date and time'],['Time and reminders','Open a card, add a time, then set reminders'],['Phone back button','Goes to the previous screen']]),
+  h('section',{class:'panel'},h('h2',null,'Notifications'),notifyRow()),
   panel('Learn these 4 keys first',[['Esc','Close, cancel or go back'],['N','New task'],['A','Add a step under the card your mouse is on'],['D','Mark that card done']]),
-  panel('Mouse',[['Scroll wheel','Zoom in and out where you point'],['Shift + wheel','Scroll the board'],['Drag empty space','Move around'],['Drag a card','Move it and its steps'],['Double-click empty space','New task'],['Right-click','Menu of actions'],['Pinch (phone)','Zoom in and out']]),
-  panel('More board keys',[['+  −  0','Zoom in, out, normal size'],['F','Fit everything on screen'],['T','Tidy up'],['P','Stop or start floating'],['Arrow keys','Go card to card, or move around'],['Shift + arrows','Move the chosen card']]),
+  panel('Mouse',[['Scroll wheel','Zoom in and out where you point'],['Shift + wheel','Scroll the board'],['Drag','Move around the board'],['Double-click empty space','New task'],['Right-click','Menu of actions'],['Pinch (phone)','Zoom in and out']]),
+  panel('More board keys',[['+  −  0','Zoom in, out, normal size'],['F','Fit everything on screen'],['P','Stop or start floating'],['Arrow keys','Go card to card, or move around']]),
   panel('More card keys',[['Enter','Open the chosen card'],['Y','Due today'],['R','Rename'],['C','Fold or unfold'],['Del','Delete']]),
-  panel('Anywhere',[[standalone?'1  2  3  4  5':'1  2  3  4',standalone?'Board, Dates, History, Help, Sync':'Board, Dates, History, Help'],...(standalone?[['S','Sync now']]:[]),['Ctrl or ⌘ + Z','Undo the last done, delete or tidy'],['?','Open this Help screen']]),
+  panel('Anywhere',[[standalone?'1  2  3  4  5':'1  2  3  4',standalone?'Board, Dates, History, Help, Sync':'Board, Dates, History, Help'],...(standalone?[['S','Sync now']]:[]),['Ctrl or ⌘ + Z','Undo the last done or delete'],['?','Open this Help screen']]),
   !standalone&&backupPanel()]}
 let hovered=null;
 addEventListener('pointerover',e=>{hovered=e.target.closest?.('.float[data-id]')||null});
@@ -507,18 +590,16 @@ addEventListener('keydown',e=>{
  if(k==='s'&&standalone){if(cfg.token)sync();else show('sync');return}
  if(!mapApi)return;
  if(k.startsWith('Arrow')){e.preventDefault();const[x,y]={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[k];
-  if(e.shiftKey){if(c)change(c.t,c.n.id,v=>{v.ox=(v.ox||0)+x*20;v.oy=(v.oy||0)+y*20})}
-  else if(focused)step(c,k);else if(a===document.body)step(null,k);else mapApi.pan(x*80,y*80);return}
+  if(focused)step(c,k);else if(a===document.body)step(null,k);else mapApi.pan(x*80,y*80);return}
  if(k==='+'||k==='=')mapApi.zoomBy(1.2);
  else if(k==='-'||k==='_')mapApi.zoomBy(1/1.2);
  else if(k==='0')mapApi.reset();
  else if(k==='f')mapApi.fit();
- else if(k==='t')mapApi.tidy();
  else if(k==='p'){floating=!floating;try{localStorage.setItem('floating',floating?'1':'0')}catch{}render()}
  else if(c){const act={a:'add',d:'done',y:'today',r:'rename',c:'fold',Delete:'del',Backspace:'del'}[k];if(act){e.preventDefault();actions[act][2](c)}}
 });
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.v));
-drawNewDates();drawSync();render();boot();
+drawNewDates();drawSync();render();boot().then(()=>setTimeout(checkReminders,1500));
 
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
