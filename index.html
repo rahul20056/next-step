@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-GvWBT2lWPcPhUdrFSlqlRQC2mY0FJ9/EZwFLMRiN72s='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-b9y5d/yy9T7YGwUDywhlKl/B1RBN265G7Ww1jrPgSeg='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -29,7 +29,17 @@ h2{font-size:15px;font-weight:600;color:var(--soft);margin:24px 4px 8px}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none;min-height:44px;padding:8px 16px;border-radius:14px}
 button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--go);outline-offset:2px}
-select,input[type=time],input[type=number],input[type=text],input[type=date]{background:var(--paper);border:2px solid var(--line);border-radius:14px;padding:10px 12px;min-width:0;min-height:48px}
+select,input[type=time],input[aria-invalid="true"]{border-color:var(--late)}
+#time,#newtime{width:7.5em}
+input.pick{width:9em}
+.picker{position:fixed;z-index:7;width:min(300px,calc(100vw - 16px));overflow:auto;overscroll-behavior:contain;background:var(--paper);border:2px solid var(--line);border-radius:16px;padding:10px;box-shadow:0 14px 34px #0005;display:grid;gap:6px;align-content:start}
+.picker .grid{display:grid;gap:4px}.picker .six{grid-template-columns:repeat(6,1fr)}.picker .two{grid-template-columns:1fr 1fr;margin-top:4px}.picker .seven{grid-template-columns:repeat(7,1fr);text-align:center}
+.picker .cell{min-width:0;min-height:36px;padding:2px;border-radius:10px;border:1px solid var(--line)}
+.picker .cell.now{border:2px solid var(--go)}
+.picker .cell[aria-pressed="true"]{background:var(--go);color:var(--on-go);border-color:var(--go);font-weight:700}
+.pickhead{font-weight:600}.pickhead.month{display:flex;align-items:center;justify-content:space-between}.pickhead.month .cell{min-width:40px}
+.pickfoot{display:flex;justify-content:space-between;align-items:center;gap:8px;position:sticky;bottom:-10px;background:var(--paper);padding:6px 0}
+select,input[type=time],input[type=number],input[type=text],input[type=date],input.pick{background:var(--paper);border:2px solid var(--line);border-radius:14px;padding:10px 12px;min-width:0;min-height:48px}
 .btn{background:var(--paper);border:2px solid var(--line)}
 .primary{background:var(--go);color:var(--on-go);font-weight:600}
 .link{padding:8px 4px;color:var(--go);font-weight:600}
@@ -143,7 +153,7 @@ button.wide{display:block;width:100%;text-align:left;font-weight:600}
 <div class="menu" id="menu" role="menu" hidden></div>
 <div class="dock">
 <form id="add" novalidate>
-<div class="bar chips" id="newdates" hidden></div>
+<div class="bar chips" id="newdates" hidden><span id="newchips" style="display:contents"></span><span id="newdesc" style="display:contents"></span></div>
 <button type="button" class="link" id="untarget" hidden>Add a new task instead</button>
 <div class="line"><input type="text" id="new" autocomplete="off" maxlength="1000" aria-label="Title"><button class="primary">Add</button></div>
 <textarea id="newnote" rows="2" aria-label="Description" placeholder="Description (optional)" hidden></textarea>
@@ -195,7 +205,7 @@ function ratio(n){if(n.done)return 1;const k=kids(n);return k.length?k.reduce((a
 const short=d=>new Date(d+'T00:00').toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'});
 const nice=d=>d===plus(0)?'Today':d===plus(1)?'Tomorrow':short(d);
 const tint=t=>' tint c'+[...tasks].sort((a,b)=>a.created-b.created).findIndex(x=>x.id===t.id)%5;
-const clock=hm=>new Date('2000-01-01T'+hm).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+const clock=hm=>new Date('2000-01-01T'+hm).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',hour12:true});
 const dueMs=n=>n.due&&n.time?new Date(n.due+'T'+n.time).getTime():null;
 const isLate=n=>!!n.due&&(n.time?dueMs(n)<Date.now():n.due<plus(0));
 const when=n=>(isLate(n)?'Late, was '+short(n.due):nice(n.due))+(n.time?', '+clock(n.time):'');
@@ -205,13 +215,13 @@ const UNIT={min:1,hour:60,day:1440};
 function reminderTimes(n){const due=dueMs(n);if(due==null)return[];const all=[due],r=n.rem;
  if(r){let t=due-r.lead*UNIT[r.leadUnit]*60000;for(let i=0;i<r.count;i++){all.push(t);t+=(r.gaps?.[i]??r.gap*UNIT[r.gapUnit])*60000}}
  return[...new Set(all)].sort((a,b)=>a-b)}
-const stamp=ms=>ms?new Date(ms).toLocaleString(undefined,{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):'time not recorded';
+const stamp=ms=>ms?new Date(ms).toLocaleString(undefined,{day:'numeric',month:'short',hour:'numeric',minute:'2-digit',hour12:true}):'time not recorded';
 
 let toastT,lastUndo=null;
 function undoLast(){const u=lastUndo;if(!u)return;lastUndo=null;$('toast').hidden=true;u()}
 function toast(msg,undo){lastUndo=undo;const el=$('toast');el.replaceChildren(h('span',null,msg),h('button',{type:'button',onclick:undoLast},'Undo'));el.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>el.hidden=true,6000)}
 let draft=null,draftT,quiet=false,remOpen=false;
-const typingNote=()=>document.activeElement?.id==='note';
+const typingNote=()=>['note','time','due','jump'].includes(document.activeElement?.id);
 function flushNote(){clearTimeout(draftT);const d=draft;draft=null;if(!d)return;const t=tasks.find(x=>x.id===d.task);if(!t)return;const n=copy(t),c=find(n,d.id)?.at(-1);if(!c||(c.note||'')===d.value)return;if(d.value)c.note=d.value;else delete c.note;quiet=true;put(n);quiet=false}
 /* buttons drawn earlier may hold an older copy of the task, so always start from the newest one */
 function fresh(t){flushNote();return tasks.find(x=>x.id===t.id)||t}
@@ -226,23 +236,114 @@ function show(v){flushNote();autoFit=true;view=v;here=null;target=null;renaming=
 function openItem(t,id){flushNote();remOpen=false;noteOpen=false;target=null;if(view!=='history')view='tasks';here={task:t.id,node:id};renaming=false;sure=false;resetAdd();scrollTo(0,0);render()}
 
 /* date buttons, used when adding and when editing */
-function dateButtons(value,pick,key){
+function dateButtons(value,pick,key,live){
  const b=(name,d)=>h('button',{type:'button',class:'btn','aria-pressed':String(value===d),onclick:()=>pick(value===d?null:d)},name);
- return[b('Today',plus(0)),b('Tomorrow',plus(1)),h('input',{type:'date',id:key,value:value||'','aria-label':'Pick a date',onchange:e=>pick(e.target.value||null)})]}
+ return[b('Today',plus(0)),b('Tomorrow',plus(1)),dateField(key,value,pick,live)]}
 let newTime='',newOpen=false,noteOpen=false;
 const phone=matchMedia('(max-width:700px)');
-const timeInput=(id,value,pick)=>h('input',{type:'time',id,value:value||'','aria-label':'Time',onchange:e=>pick(e.target.value)});
+/* typed dates and times are saved when you leave the box or press Enter, never between two keys */
+let pressing=false;addEventListener('pointerdown',()=>pressing=true,true);['pointerup','pointercancel'].forEach(e=>addEventListener(e,()=>pressing=false,true));
+function afterClick(fn){if(!pressing)return setTimeout(fn);let ran=false;const go=()=>{if(!ran){ran=true;setTimeout(fn)}};addEventListener('pointerup',go,{once:true});addEventListener('pointercancel',go,{once:true})}
+/* "14" turns into "14:" so the next keys are minutes; "4" turns into "04:" */
+function tidyTime(raw){const low=raw.toLowerCase(),ap=(low.match(/[ap]/)||[''])[0];let v=low.replace(/[^\d:.]/g,'').replace(/\./g,':'),hh,mm;
+ if(v.includes(':')){[hh,mm]=v.split(':');hh=hh.slice(0,2);if(hh)hh=hh.padStart(2,'0')}
+ else if(v.length===1&&v>'2'){hh='0'+v;mm=''}
+ else if(v.length<2)return v+(ap?' '+ap+'m':'');
+ else if(+v.slice(0,2)>23){hh='0'+v[0];mm=v.slice(1)}
+ else{hh=v.slice(0,2);mm=v.slice(2)}
+ return hh+':'+mm.slice(0,2)+(ap?' '+ap+'m':'')}
+const pad2=n=>String(n).padStart(2,'0'),MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+/* stored as 24-hour "14:30", always shown as "2:30 PM". Without am/pm, 7 to 11 means morning and 12 to 6 means afternoon */
+function readTime(text){const m=text.trim().toLowerCase().match(/^(\d{1,2})(?:[:.]?(\d{2})|[:.](\d?))?\s*(?:([ap])\.?m?\.?)?$/);if(!m)return null;
+ let hr=+m[1];const min=+(m[2]||(m[3]||'').padEnd(2,'0')),ap=m[4]||(hr>=1&&hr<=12?(hr>=7&&hr<=11?'a':'p'):'');
+ if(ap&&hr>=1&&hr<=12)hr=hr%12+(ap==='p'?12:0);else if(m[4])return null;
+ return hr<24&&min<60?pad2(hr)+':'+pad2(min):null}
+const showTime=v=>{if(!v)return'';const[hr,m]=v.split(':').map(Number);return(hr%12||12)+':'+pad2(m)+' '+(hr<12?'AM':'PM')};
+const showDate=v=>{if(!v)return'';const[y,m,d]=v.split('-').map(Number);return d+' '+MONTHS[m-1]+' '+y};
+/* day first: 30/12, 30-12-2026, 3012, 30 dec */
+function readDate(text){const t=text.trim().toLowerCase();let d,m,y,x;
+ const month=w=>MONTHS.findIndex(n=>w.startsWith(n.toLowerCase()))+1;
+ if(x=t.match(/^(\d{4})-(\d\d?)-(\d\d?)$/))[,y,m,d]=x;
+ else if(x=t.match(/^(\d\d?)[\/\-. ](\d\d?)(?:[\/\-. ](\d{4}|\d\d))?$/)||t.match(/^(\d\d)(\d\d)(\d{4})?$/))[,d,m,y]=x;
+ else if(x=t.match(/^(\d\d?)\s*([a-z]{3,})\s*(\d{4})?$/)){[,d,m,y]=x;m=month(m)}
+ else if(x=t.match(/^([a-z]{3,})\s*(\d\d?)(?:,?\s*(\d{4}))?$/)){[,m,d,y]=x;m=month(m)}
+ else return null;
+ d=+d;m=+m;const make=yr=>{const dt=new Date(yr,m-1,d);return dt.getMonth()===m-1&&dt.getDate()===d?iso(dt):null};
+ if(y)return make(+y<100?2000+ +y:+y);
+ const now=new Date().getFullYear(),v=make(now);return v&&v<plus(0)?make(now+1):v}
+
+/* one box beside the field to pick from; the field stays typeable while it is open */
+let box=null;
+const touch=matchMedia('(pointer:coarse)');
+function closeBox(){if(!box)return;box.el.remove();box=null}
+function placeBox(){if(!box)return;const r=box.input.getBoundingClientRect(),el=box.el,H=visualViewport?.height||innerHeight;
+ el.style.maxHeight='';const want=el.scrollHeight+4,above=r.top-12,below=H-r.bottom-12,up=above>below&&want>below,room=Math.max(140,up?above:below),tall=Math.min(want,room);
+ el.style.maxHeight=room+'px';el.style.top=Math.max(6,up?r.top-6-tall:r.bottom+6)+'px';el.style.left=Math.max(8,Math.min(r.left,innerWidth-el.offsetWidth-8))+'px'}
+addEventListener('resize',placeBox);addEventListener('scroll',placeBox,true);visualViewport?.addEventListener('resize',placeBox);
+
+function pickField({id,value,commit,live,label,placeholder,show,read,tidy,draw,bad}){let dirty=false,switching=false;
+ const current=()=>el.value.trim()?read(el.value):'';
+ const changed=()=>{dirty=true;el.removeAttribute('aria-invalid');el.setCustomValidity('');if(live)live(current()||'')};
+ const finish=later=>{if(!dirty)return;const v=current();
+  if(v===null){el.setAttribute('aria-invalid','true');el.setCustomValidity(bad);el.reportValidity();return}
+  dirty=false;el.value=show(v);later?afterClick(()=>commit(v)):commit(v)};
+ const fill=()=>{if(!box||box.input!==el)return;const v=current()||'';
+  box.el.replaceChildren(...draw(v,(next,close)=>{el.value=show(next);changed();if(close)el.blur();else fill()},box.state),
+   h('div',{class:'pickfoot'},
+    h('button',{type:'button',class:'link quiet',onclick:()=>{el.value='';changed();el.blur()}},'Clear'),
+    touch.matches&&el.inputMode==='none'&&h('button',{type:'button',class:'link',onclick:()=>{switching=true;el.blur();el.inputMode=el.dataset.keys;el.focus();switching=false;el.select()}},'⌨ Type'),
+    h('button',{type:'button',class:'primary',onclick:()=>el.blur()},'Done')));
+  placeBox()};
+ const open=()=>{if(box?.input===el)return;closeBox();const node=h('div',{class:'picker',role:'dialog','aria-label':label,onmousedown:e=>e.preventDefault()});
+  box={input:el,el:node,state:{},redraw:fill};document.body.append(node);fill();el.select()};
+ const el=h('input',{type:'text',id,value:show(value),autocomplete:'off',size:10,placeholder,'aria-label':label,class:'pick',
+  inputMode:touch.matches?'none':'text',
+  onclick:open,
+  oninput:e=>{if(tidy&&!String(e.inputType).startsWith('delete')&&el.selectionStart===el.value.length)el.value=tidy(el.value);changed();fill()},
+  onkeydown:e=>{if(e.key==='ArrowDown'){e.preventDefault();e.stopPropagation();open()}
+   else if(e.key==='Enter'&&(dirty||box?.input===el)){e.preventDefault();closeBox();if(live){el.blur();$('new').focus()}else finish()}},
+  onblur:()=>{if(switching)return;closeBox();if(touch.matches)el.inputMode='none';finish(true)}});
+ el.dataset.keys='text';
+ return el}
+
+function timeInput(id,value,commit,live){
+ const draw=(v,set)=>{const[hr,min]=v?v.split(':').map(Number):[null,null],pm=hr===null?null:hr>=12;
+  const to=(h12,m,isPm)=>set(pad2(h12%12+(isPm?12:0))+':'+pad2(m));
+  const cell=(text,on,fn)=>h('button',{type:'button',class:'cell','aria-pressed':String(on),onclick:fn},text);
+  return[h('div',{class:'pickhead'},'Hour'),
+   h('div',{class:'grid six'},[12,1,2,3,4,5,6,7,8,9,10,11].map(n=>cell(String(n),hr!==null&&hr%12===n%12,()=>to(n,min||0,pm??!(n>=7&&n<=11))))),
+   h('div',{class:'pickhead'},'Minute'),
+   h('div',{class:'grid six'},[0,5,10,15,20,25,30,35,40,45,50,55].map(n=>cell(':'+pad2(n),min===n,()=>to(hr??9,n,pm??false)))),
+   h('div',{class:'grid two'},[['AM',false],['PM',true]].map(([text,p])=>cell(text,pm===p,()=>to(hr??9,min||0,p))))]};
+ const el=pickField({id,value,commit,live,label:'Time, for example 2:30 PM',placeholder:'--:-- --',show:showTime,read:readTime,tidy:tidyTime,draw,bad:'Type a time like 2:30 pm'});
+ el.dataset.keys='numeric';return el}
+
+function dateField(id,value,commit,live,label){
+ const draw=(v,set,state)=>{
+  if(state.for!==v){state.for=v;state.month=(v||plus(0)).slice(0,7)}
+  const[y,m]=state.month.split('-').map(Number),first=(new Date(y,m-1,1).getDay()+6)%7,days=new Date(y,m,0).getDate();
+  const move=by=>{state.month=iso(new Date(y,m-1+by,1)).slice(0,7);box.redraw()};
+  return[h('div',{class:'pickhead month'},h('button',{type:'button',class:'cell','aria-label':'Month before',onclick:()=>move(-1)},'‹'),h('b',null,MONTHS[m-1]+' '+y),h('button',{type:'button',class:'cell','aria-label':'Next month',onclick:()=>move(1)},'›')),
+   h('div',{class:'grid seven'},['Mo','Tu','We','Th','Fr','Sa','Su'].map(n=>h('small',null,n)),Array.from({length:first},()=>h('span')),
+    Array.from({length:days},(_,i)=>{const d=state.month+'-'+pad2(i+1);return h('button',{type:'button',class:'cell'+(d===plus(0)?' now':''),'data-day':d,'aria-pressed':String(d===v),'aria-label':showDate(d),onclick:()=>set(d,true)},String(i+1))}))]};
+ const el=pickField({id,value,commit:v=>commit(v||null),live:live&&(v=>live(v||null)),label:label||'Date, for example 30/12',placeholder:'Pick a date',show:showDate,read:readDate,
+  draw,bad:'Type a date like 30/12 or 30 Dec'});
+ el.dataset.keys='numeric';return el}
 function drawNewDates(){const busy=!!($('new').value||newDue||newTime||$('newnote').value||newOpen),small=phone.matches;
  $('newdates').hidden=!busy;$('newnote').hidden=small?!newOpen:!busy;
- $('newdates').replaceChildren(...dateButtons(newDue,d=>{newDue=d;if(!d)newTime='';drawNewDates()},'newdue'),timeInput('newtime',newTime,v=>{newTime=v;if(v&&!newDue)newDue=plus(0);drawNewDates()}),
-  ...(small?[h('button',{type:'button',id:'descbtn','aria-expanded':String(newOpen),'aria-controls':'newnote',onclick:()=>{newOpen=!newOpen;drawNewDates();if(newOpen)$('newnote').focus()}},newOpen?'Hide description':$('newnote').value.trim()?'✓ Description':'+ Description')]:[]))}
+ $('newchips').replaceChildren(...dateButtons(newDue,d=>{newDue=d;if(!d)newTime='';drawNewDates()},'newdue',d=>{newDue=d}));
+ if(document.activeElement!==$('newtime'))$('newtime').value=showTime(newTime);
+ $('newdesc').replaceChildren(...(small?[h('button',{type:'button',id:'descbtn','aria-expanded':String(newOpen),'aria-controls':'newnote',onclick:()=>{newOpen=!newOpen;drawNewDates();if(newOpen)$('newnote').focus()}},newOpen?'Hide description':$('newnote').value.trim()?'✓ Description':'+ Description')]:[]))}
+$('newdates').insertBefore(timeInput('newtime','',()=>drawNewDates(),v=>{newTime=v;if(v&&!newDue)newDue=plus(0)}),$('newdesc'));
 phone.addEventListener('change',()=>{drawNewDates();render()});
 $('newnote').onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();$('add').requestSubmit()}};
 const newNote=()=>{const v=$('newnote').value.trim();return v?{note:v}:{}};
 const newWhen=()=>({due:newDue,...(newDue&&newTime&&{time:newTime,remSet:Date.now()})});
-function resetAdd(){newTime='';newDue=null;newOpen=false;$('new').value='';$('newnote').value='';drawNewDates()}
+function resetAdd(){newTime='';newDue=null;newOpen=false;$('new').value='';if($('newtime'))$('newtime').value='';$('newnote').value='';drawNewDates()}
 $('new').oninput=()=>{if($('newdates').hidden===!!$('new').value||!$('new').value)drawNewDates()};
 $('add').onsubmit=e=>{e.preventDefault();const name=$('new').value.trim();if(!ready||!name){$('new').focus();return}
+ const tm=$('newtime');if(tm.value.trim()&&!readTime(tm.value)){tm.setCustomValidity('Type a time like 2:30 pm');tm.reportValidity();return}
+ const dt=$('newdue');if(dt?.value.trim()&&!readDate(dt.value)){dt.setCustomValidity('Type a date like 30/12 or 30 Dec');dt.reportValidity();return}
  const at=here||target,t=at&&tasks.find(x=>x.id===at.task);
  if(t){change(t,at.node,x=>{mark(x,false);x.steps=[...kids(x),{id:uid(),text:name,done:false,...newNote(),...newWhen()}]});resetAdd();$('new').focus()}
  else{const n={id:uid(),title:name,...newNote(),...newWhen(),done:false,created:Date.now(),steps:[]};resetAdd();put(n)}};
@@ -347,6 +448,10 @@ function tasksView(){
  if(!boardList().length)return[h('h1',null,'My board'),h('div',{class:'empty'},h('p',null,doneCount()?'All clear. Type the next thing below.':'Nothing here yet. Type one thing below and press Add.'),doneCount()>0&&doneButton())];
  return mapView()}
 
+/* a late save from a date or time box must use the newest copy of the task */
+function setField(t,id,patch){if(!tasks.some(x=>x.id===t.id))return;t=fresh(t);const n=find(t,id)?.at(-1);if(!n)return;
+ const same=Object.keys(patch).every(k=>(n[k]||'')===(patch[k]||''));if(same)return;
+ change(t,id,x=>setWhen(x,patch.time&&!x.due?{...patch,due:plus(0)}:patch))}
 function itemView(t,path){const n=path.at(-1),up=path.at(-2),gone=!!(t.done||t.deletedAt),past=gone||view==='history',isTask=n===t;
  const open=kids(n).filter(c=>past||!c.done),done=past?[]:kids(n).filter(c=>c.done);
  const back=h('button',{class:'link',id:'back',onclick:()=>{if(up)openItem(t,up.id);else show(view)}},'‹ '+(up?label(up):view==='history'?'History':'My board'));
@@ -364,7 +469,7 @@ function itemView(t,path){const n=path.at(-1),up=path.at(-2),gone=!!(t.done||t.d
  return[back,h('div',{class:'banner'+tint(t)},title),
   past&&h('p',{class:'quiet'},t.deletedAt?'Deleted '+stamp(t.deletedAt):n.done?'Finished '+stamp(n.doneAt):'Not finished yet'),
   about,
-  !past&&h('section',{class:'panel'},h('h2',null,'When'),h('div',{class:'bar chips'},dateButtons(n.due||null,d=>change(t,n.id,x=>setWhen(x,{due:d})),'due'),timeInput('time',n.time,v=>change(t,n.id,x=>setWhen(x,{time:v,due:x.due||(v?plus(0):null)}))))),
+  !past&&h('section',{class:'panel'},h('h2',null,'When'),h('div',{class:'bar chips'},dateButtons(n.due||null,d=>setField(t,n.id,{due:d}),'due'),timeInput('time',n.time,v=>setField(t,n.id,{time:v})))),
   !past&&!n.done&&reminderPanel(t,n),
   h('h2',null,kids(n).length?'Steps inside':'No smaller steps yet'),
   h('div',{class:'list'},open.map(c=>row(t,c,{past}))),
@@ -386,7 +491,7 @@ function datesView(){
  return[h('h1',null,'Dates'),
   h('div',{class:'week'},[0,1,2,3,4,5,6].map(i=>{const d=plus(i),dt=new Date(d+'T00:00'),has=all.some(x=>x.n.due===d);
    return h('button',{'aria-pressed':String(d===sel),'aria-label':short(d)+(has?', has items':''),onclick:()=>{day=d;render()}},dt.toLocaleDateString(undefined,{weekday:'narrow'}),h('b',null,String(dt.getDate())),h('span',{class:'dot'+(has?' has':'')}))})),
-  h('div',{class:'bar',style:'margin-top:8px'},h('span',{class:'quiet'},'Other date'),h('input',{type:'date',id:'jump',value:sel,onchange:e=>{day=e.target.value||null;render()}})),
+  h('div',{class:'bar',style:'margin-top:8px'},h('span',{class:'quiet'},'Other date'),dateField('jump',sel,v=>{day=v;render()},null,'Other date')),
   late.length>0&&sel===plus(0)&&[h('h2',null,'Late'),rows(late)],
   h('h2',null,nice(sel)),on.length?rows(on):h('p',{class:'quiet'},'Nothing planned for this day.'),
   next.length>0&&[h('h2',null,'Coming after'),rows(next)]]}
@@ -564,7 +669,7 @@ addEventListener('popstate',e=>{const st=e.state;if(!st)return;
  trail.length=st.i+1;trail[st.i]=route();popping=true;render();popping=false;trail[st.i]=route()});
 
 function render(){
- if(quiet||dragging)return;flushNote();draw=null;mapApi=null;$('menu').hidden=true;
+ if(quiet||dragging)return;closeBox();flushNote();draw=null;mapApi=null;$('menu').hidden=true;
  const onMap=view==='tasks'&&!here&&ready;$('view').classList.toggle('wide',onMap);document.body.classList.toggle('mapping',onMap);
  const a=document.activeElement,keep=a&&a.id&&$('view').contains(a)?{id:a.id,v:a.value}:null;
  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===view));
