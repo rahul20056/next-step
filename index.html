@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-opHcdjXVGJJX7VmO7zAKZ8953JwWoadWKpcLK6GW+74='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-zXXHFI3RlGNKxIAjPE/Mhyy6FzMojoz0qUNlAuKWOEQ='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -11,7 +11,7 @@
 </head>
 <body>
 <title>Next Step</title>
-<meta name="claude:search" content="A calm to-do app for people with ADHD. Every task and step floats on one board as a card, connected by arrows like a mind map. The board fits the screen, cards stay in their places, and branches can be folded. Every task and step can have a date. Has a week view of dates, a history grouped by task with done times, keyboard shortcuts, mouse wheel zoom and a right-click menu.">
+<meta name="claude:search" content="A calm to-do app for people with ADHD. Every task and step floats on one board as a card, connected by arrows like a mind map. The board fits the screen, cards stay in their places, finished steps are hidden, and each card has its own description. Every task and step can have a date. Has a week view of dates, a history grouped by task with done times, keyboard shortcuts, mouse wheel zoom and a right-click menu.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;600;700&display=swap">
 <style>
@@ -85,6 +85,7 @@ body.mapping{padding-bottom:0}
 .float.lift{z-index:3;box-shadow:0 18px 32px #17224d55}
 .float.picked{outline:4px solid var(--go);outline-offset:2px}
 .float .go{display:block;width:100%;text-align:left;padding:8px 12px 0;font-weight:600;overflow-wrap:anywhere}
+.float .name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
 .float .go small{display:block;font-size:12px}
 .float .go small.today{display:table}
 .tools{display:flex;justify-content:space-between;align-items:center;padding:0 2px 2px}
@@ -118,6 +119,19 @@ textarea{font:inherit;color:inherit;background:var(--paper);border:2px solid var
 .alert{background:var(--sun);color:var(--on-sun);border-radius:18px;padding:12px 14px;box-shadow:0 10px 24px #0005;font-weight:600}
 .alert .bar{margin-top:8px}
 .alert button{background:#fff;color:#17224d}
+.float .go .name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.float .go small.has{color:var(--soft)}
+.row .name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.banner h1{font-size:24px;line-height:1.3}
+.banner button{display:block;width:100%;text-align:left;padding:0;font:inherit;border-radius:8px}
+.banner textarea{width:100%;margin:8px 0;font-size:20px;font-weight:700;background:#fff;color:#17224d}
+.banner .bar{padding-bottom:8px}
+textarea.note{display:block;width:100%;border:0;background:none;padding:0;min-height:72px;resize:vertical;line-height:1.6;field-sizing:content}
+.panel .note-text{white-space:pre-wrap;overflow-wrap:anywhere}
+details.panel summary{color:var(--ink);font-weight:600;padding:0;min-height:32px}
+details.panel[open] summary{margin-bottom:10px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.actions .primary{flex:1 1 180px}
 </style>
 <main class="wrap" id="view"></main>
 <div class="alerts" id="alerts" role="alert"></div>
@@ -127,7 +141,7 @@ textarea{font:inherit;color:inherit;background:var(--paper);border:2px solid var
 <form id="add" novalidate>
 <div class="bar chips" id="newdates" hidden></div>
 <button type="button" class="link" id="untarget" hidden>Add a new task instead</button>
-<div class="line"><input type="text" id="new" autocomplete="off" maxlength="200"><button class="primary">Add</button></div>
+<div class="line"><input type="text" id="new" autocomplete="off" maxlength="1000"><button class="primary">Add</button></div>
 </form>
 <nav aria-label="Screens"><button data-v="tasks">Board</button><button data-v="dates">Dates</button><button data-v="history">History</button><button data-v="help">Help</button><button data-v="sync" hidden>Sync</button></nav>
 </div>
@@ -155,7 +169,7 @@ function drop(t){tasks=tasks.filter(x=>x.id!==t.id);if(col)write(t.id,()=>col.do
 async function boot(){
  try{const db=await window.claude?.use('db'),user=await window.claude?.use('user');const me=db&&user&&await user.id();
   if(me){col=db.collection('data/users/'+me);
-   col.onSnapshot(s=>{tasks=s.docs.map(d=>({...copy(d.data()),id:d.id}));ready=true;status='';render()},()=>{status='Could not load your tasks. Reload the page to try again.';render()});return}
+   col.onSnapshot(s=>{tasks=s.docs.map(d=>({...copy(d.data()),id:d.id}));ready=true;status='';if(!typingNote())render()},()=>{status='Could not load your tasks. Reload the page to try again.';render()});return}
  }catch{}
  col=null;loadLocal();
  ready=true;status=standalone?'':'Tasks are saved in this browser only.';render();if(standalone&&cfg.token)sync()}
@@ -191,14 +205,20 @@ const stamp=ms=>ms?new Date(ms).toLocaleString(undefined,{day:'numeric',month:'s
 let toastT,lastUndo=null;
 function undoLast(){const u=lastUndo;if(!u)return;lastUndo=null;$('toast').hidden=true;u()}
 function toast(msg,undo){lastUndo=undo;const el=$('toast');el.replaceChildren(h('span',null,msg),h('button',{type:'button',onclick:undoLast},'Undo'));el.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>el.hidden=true,6000)}
-function change(t,id,fn){const n=copy(t),p=find(n,id);fn(p.at(-1),p.at(-2),n);sync(n);put(n);return n}
-function toggle(t,id){const before=copy(t);let v;change(t,id,x=>{v=!x.done;setAll(x,v)});if(v)toast('Done. Nice work.',()=>put(before))}
-function remove(t,id){const before=copy(t);
+let draft=null,draftT,quiet=false,remOpen=false;
+const typingNote=()=>document.activeElement?.id==='note';
+function flushNote(){clearTimeout(draftT);const d=draft;draft=null;if(!d)return;const t=tasks.find(x=>x.id===d.task);if(!t)return;const n=copy(t),c=find(n,d.id)?.at(-1);if(!c||(c.note||'')===d.value)return;if(d.value)c.note=d.value;else delete c.note;quiet=true;put(n);quiet=false}
+/* buttons drawn earlier may hold an older copy of the task, so always start from the newest one */
+function fresh(t){flushNote();return tasks.find(x=>x.id===t.id)||t}
+addEventListener('pagehide',flushNote);
+function change(t,id,fn){t=fresh(t);const n=copy(t),p=find(n,id);fn(p.at(-1),p.at(-2),n);sync(n);put(n);return n}
+function toggle(t,id){t=fresh(t);const before=copy(t);let v;change(t,id,x=>{v=!x.done;setAll(x,v)});if(v)toast('Done. Nice work.',()=>put(before))}
+function remove(t,id){t=fresh(t);const before=copy(t);
  if(id===t.id){here=null;put({...copy(t),deletedAt:Date.now()});toast('Moved to History.',()=>put(before))}
  else{here={task:t.id,node:find(t,id).at(-2).id};change(t,id,(x,up)=>{up.steps=up.steps.filter(c=>c.id!==id)});toast('Step removed.',()=>put(before))}}
 
-function show(v){autoFit=true;view=v;here=null;target=null;renaming=false;sure=false;day=null;resetAdd();try{localStorage.setItem('view2',v)}catch{}scrollTo(0,0);render()}
-function openItem(t,id){target=null;if(view!=='history')view='tasks';here={task:t.id,node:id};renaming=false;sure=false;resetAdd();scrollTo(0,0);render()}
+function show(v){flushNote();autoFit=true;view=v;here=null;target=null;renaming=false;sure=false;day=null;resetAdd();try{localStorage.setItem('view2',v)}catch{}scrollTo(0,0);render()}
+function openItem(t,id){flushNote();remOpen=false;target=null;if(view!=='history')view='tasks';here={task:t.id,node:id};renaming=false;sure=false;resetAdd();scrollTo(0,0);render()}
 
 /* date buttons, used when adding and when editing */
 function dateButtons(value,pick,key){
@@ -242,13 +262,13 @@ function mapView(){
  const plane=h('div',{class:'plane'}),sizer=h('div',{class:'sizer'},plane),map=h('div',{class:'map'},sizer);plane.append(svg);
  const nodes=[];
  function make(t,n,parent,depth){
-  const hub=!n,k=hub?list:closed.has(n.id)?[]:kids(n);let el;
+  const hub=!n,k=hub?list:closed.has(n.id)?[]:kids(n).filter(c=>!c.done);let el;
   if(hub)el=h('div',{class:'float hub'},'My tasks');
-  else{const d=n.due,all=kids(n).length,shut=closed.has(n.id);
+  else{const d=n.due,all=kids(n).filter(c=>!c.done).length,shut=closed.has(n.id);
    const info=n.done?'Done '+stamp(n.doneAt):d?when(n):'';
    el=h('div',{'data-id':n.id,'data-task':t.id,class:'float'+(n===t?tint(t):' '+tint(t).split(' ').pop())+(n.done?' done':'')+(target?.node===n.id?' picked':'')},
-    h('button',{class:'go',id:'n-'+n.id,onclick:()=>openItem(t,n.id)},
-     h('span',{class:'name'},label(n)),info&&h('small',{class:n.done?'':isLate(n)?'late':d===plus(0)?'today':''},info)),
+    h('button',{class:'go',id:'n-'+n.id,title:label(n),onclick:()=>openItem(t,n.id)},
+     h('span',{class:'name',title:label(n)},label(n)),info&&h('small',{class:n.done?'':isLate(n)?'late':d===plus(0)?'today':''},info),n.note&&h('small',{class:'has'},'≡ Has description')),
     h('div',{class:'tools'},
      h('button',{class:'ring'+(n.done?' on':''),'aria-label':(n.done?'Mark not done: ':'Mark done: ')+label(n),onclick:()=>toggle(t,n.id)},h('i',{style:`--p:${Math.round(ratio(n)*360)}deg`},n.done?'✓':'')),
      all>0&&h('button',{'aria-label':(shut?'Show':'Hide')+' steps under '+label(n),'aria-expanded':String(!shut),onclick:()=>fold(n.id)},shut?'▸ '+all:'▾'),
@@ -311,20 +331,27 @@ function tasksView(){
 function itemView(t,path){const n=path.at(-1),up=path.at(-2),gone=!!(t.done||t.deletedAt),past=gone||view==='history',isTask=n===t;
  const open=kids(n).filter(c=>past||!c.done),done=past?[]:kids(n).filter(c=>c.done);
  const back=h('button',{class:'link',id:'back',onclick:()=>{if(up)openItem(t,up.id);else show(view)}},'‹ '+(up?label(up):view==='history'?'History':'My board'));
- let title=h('h1',null,label(n));
- if(renaming){const inp=h('input',{type:'text',id:'rename',value:label(n),maxLength:200,'aria-label':'New name'});
-  title=h('form',{class:'bar',onsubmit:e=>{e.preventDefault();const v=inp.value.trim();renaming=false;if(v)change(t,n.id,x=>{x[isTask?'title':'text']=v});else render()}},inp,h('button',{class:'primary'},'Save'))}
+ const startRename=()=>{renaming=true;render();$('rename').focus()};
+ let title=h('h1',null,past?label(n):h('button',{type:'button',title:'Tap to rename',onclick:startRename},label(n)));
+ if(renaming){const inp=h('textarea',{id:'rename',rows:3,maxLength:1000,'aria-label':'Title',onkeydown:e=>{if(e.key==='Enter'){e.preventDefault();inp.form.requestSubmit()}}});inp.value=label(n);
+  title=h('form',{onsubmit:e=>{e.preventDefault();const v=inp.value.trim();renaming=false;if(v)change(t,n.id,x=>{x[isTask?'title':'text']=v});else render()}},inp,h('div',{class:'bar'},h('button',{class:'primary'},'Save title')))}
+ let about;
+ if(past)about=n.note&&h('section',{class:'panel'},h('h2',null,'Description'),h('p',{class:'note-text'},n.note));
+ else{const box=h('textarea',{class:'note',id:'note',placeholder:'Add details, links or notes','aria-label':'Description',oninput:()=>{draft={task:t.id,id:n.id,value:box.value};clearTimeout(draftT);draftT=setTimeout(flushNote,600)},onblur:flushNote});box.value=n.note||'';
+  if(!CSS.supports('field-sizing','content'))queueMicrotask(()=>{box.style.height=Math.max(72,box.scrollHeight)+'px'});
+  about=h('section',{class:'panel'},h('h2',null,'Description'),box)}
  return[back,h('div',{class:'banner'+tint(t)},title),
-  past?h('p',{class:'quiet'},t.deletedAt?'Deleted '+stamp(t.deletedAt):n.done?'Finished '+stamp(n.doneAt):'Not finished yet'):
-   h('div',{class:'bar chips'},dateButtons(n.due||null,d=>change(t,n.id,x=>setWhen(x,{due:d})),'due'),timeInput('time',n.time,v=>change(t,n.id,x=>setWhen(x,{time:v,due:x.due||(v?plus(0):null)})))),
-  !past&&h('div',{class:'bar'},
-   h('button',{class:'link',onclick:()=>toggle(t,n.id)},n.done?'Not done':'Mark done'),
-   h('button',{class:'link',onclick:()=>{renaming=true;render();$('rename').focus()}},'Rename'),
-   h('button',{class:'link quiet',onclick:()=>remove(t,n.id)},'Delete')),
+  past&&h('p',{class:'quiet'},t.deletedAt?'Deleted '+stamp(t.deletedAt):n.done?'Finished '+stamp(n.doneAt):'Not finished yet'),
+  about,
+  !past&&h('section',{class:'panel'},h('h2',null,'When'),h('div',{class:'bar chips'},dateButtons(n.due||null,d=>change(t,n.id,x=>setWhen(x,{due:d})),'due'),timeInput('time',n.time,v=>change(t,n.id,x=>setWhen(x,{time:v,due:x.due||(v?plus(0):null)}))))),
   !past&&!n.done&&reminderPanel(t,n),
   h('h2',null,kids(n).length?'Steps inside':'No smaller steps yet'),
   h('div',{class:'list'},open.map(c=>row(t,c,{past}))),
   done.length>0&&h('details',null,h('summary',null,`Done (${done.length})`),h('div',{class:'list'},done.map(c=>row(t,c)))),
+  !past&&h('div',{class:'actions'},
+   h('button',{class:'primary',onclick:()=>toggle(t,n.id)},n.done?'Mark not done':'Mark done'),
+   h('button',{class:'btn',onclick:startRename},'Rename'),
+   h('button',{class:'btn',onclick:()=>remove(t,n.id)},'Delete')),
   past&&!gone&&h('button',{class:'link',onclick:()=>{view='tasks';render()}},'Open in Tasks'),
   gone&&isTask&&h('div',{class:'bar',style:'margin-top:20px'},
    h('button',{class:'primary',onclick:()=>{if(t.deletedAt){const c=copy(t);delete c.deletedAt;put(c)}else{const c={...copy(t),id:uid(),created:Date.now(),due:null,pin:0};walk(c).forEach(x=>{x.n.due=null;delete x.n.time;delete x.n.rem;mark(x.n,false)});put(c)}show('tasks')}},t.deletedAt?'Restore':'Do again'),
@@ -383,7 +410,7 @@ async function syncOnce(){
  const r=await api('/contents');let sha;
  if(r.ok)sha=(await r.json()).find(f=>f.name==='tasks.json')?.sha;else if(r.status!==404)throw apiErr(r);
  let remote=null;
- if(sha){const f=await api('/contents/tasks.json',RAW);if(!f.ok)throw apiErr(f);remote=await dec(await f.text());if(merge(remote))render()}
+ if(sha){const f=await api('/contents/tasks.json',RAW);if(!f.ok)throw apiErr(f);remote=await dec(await f.text());if(merge(remote)&&!typingNote())render()}
  if(remote&&fingerprint(remote.tasks,remote.gone)===fingerprint(tasks,gone))return false;
  const w=await putFile('tasks.json',await enc({v:1,tasks,gone}),sha);
  if(w.status===409||w.status===422)return true;
@@ -456,12 +483,13 @@ function notifyRow(){
  if(Notification.permission==='denied')return h('p',{class:'quiet'},'Notifications are blocked. Allow them in your browser’s site settings.');
  return h('button',{type:'button',class:'primary',onclick:askNotify},'Turn on notifications')}
 function reminderPanel(t,n){
- if(!n.time)return h('section',{class:'panel'},h('h2',null,'Reminders'),h('p',null,'Add a time to be reminded.'));
+ const box=(summary,...body)=>h('details',{class:'panel rem-box',open:remOpen,ontoggle:e=>{remOpen=e.target.open}},h('summary',null,summary),h('div',{class:'rem'},body));
+ if(!n.time)return box('Reminders: add a time first',h('p',null,'Pick a time under When.'));
  const r=n.rem,save=patch=>change(t,n.id,x=>setWhen(x,{rem:patch}));
  const num=(id,value,min,max,label,fn)=>h('input',{type:'number',id,value:String(value),min:String(min),max:String(max),inputMode:'numeric','aria-label':label,onchange:e=>{const v=Math.min(max,Math.max(min,Math.round(+e.target.value)||min));fn(v)}});
  const unit=(id,value,label,fn)=>{const el=h('select',{id,'aria-label':label,onchange:e=>fn(e.target.value)},[['min','minutes'],['hour','hours'],['day','days']].map(([v,text])=>h('option',{value:v},text)));el.value=value;return el};
  const times=reminderTimes(n),ahead=times.filter(x=>x>Date.now());
- return h('section',{class:'panel rem'},h('h2',null,'Reminders'),
+ return box(ahead.length?`Reminders: ${ahead.length} coming`:'Reminders: none left',
   h('label',{class:'check'},h('input',{type:'checkbox',id:'rem-on',checked:!!r,onchange:e=>save(e.target.checked?{lead:30,leadUnit:'min',count:3,gap:10,gapUnit:'min'}:null)}),'Also remind me before'),
   r&&[h('div',{class:'bar'},'Start',num('rem-lead',r.lead,0,999,'How long before',v=>save({...r,lead:v})),unit('rem-leadunit',r.leadUnit,'Unit before',v=>save({...r,leadUnit:v})),'before'),
    h('div',{class:'bar'},'Remind',num('rem-count',r.count,1,50,'Number of reminders',v=>save({...r,count:v,gaps:r.gaps&&Array.from({length:v-1},(_,i)=>r.gaps[i]??r.gap*UNIT[r.gapUnit])})),r.count===1?'time':'times'),
@@ -515,7 +543,7 @@ addEventListener('popstate',e=>{const st=e.state;if(!st)return;
  trail.length=st.i+1;trail[st.i]=route();popping=true;render();popping=false;trail[st.i]=route()});
 
 function render(){
- if(dragging)return;draw=null;mapApi=null;$('menu').hidden=true;
+ if(quiet||dragging)return;flushNote();draw=null;mapApi=null;$('menu').hidden=true;
  const onMap=view==='tasks'&&!here&&ready;$('view').classList.toggle('wide',onMap);document.body.classList.toggle('mapping',onMap);
  const a=document.activeElement,keep=a&&a.id&&$('view').contains(a)?{id:a.id,v:a.value}:null;
  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===view));
@@ -551,7 +579,7 @@ function openHelp(){show('help')}
 function helpView(){
  const panel=(title,list)=>h('section',{class:'panel'},h('h2',null,title),h('dl',null,list.flatMap(([k,v])=>[h('dt',null,k),h('dd',null,v)])));
  return[h('h1',null,'Help'),
-  panel('How it works',[['Add','Type in the box at the bottom of the board'],['+ on a card','Add a step under it'],['Circle','Mark it done'],['Card name','Set a date, rename or delete'],['History','Finished tasks, with date and time'],['Time and reminders','Open a card, add a time, then set reminders'],['Phone back button','Goes to the previous screen']]),
+  panel('How it works',[['Add','Type in the box at the bottom of the board'],['+ on a card','Add a step under it'],['Circle','Mark it done'],['Card name','Open it: description, date, reminders'],['Finished steps','Hidden from the board; open the card to see them'],['History','Finished tasks, with date and time'],['Time and reminders','Open a card, add a time, then set reminders'],['Phone back button','Goes to the previous screen']]),
   h('section',{class:'panel'},h('h2',null,'Notifications'),notifyRow()),
   panel('Learn these 4 keys first',[['Esc','Close, cancel or go back'],['N','New task'],['A','Add a step under the card your mouse is on'],['D','Mark that card done']]),
   panel('Mouse',[['Scroll wheel','Zoom in and out where you point'],['Shift + wheel','Scroll the board'],['Drag','Move around the board'],['Double-click empty space','New task'],['Right-click','Menu of actions'],['Pinch (phone)','Zoom in and out']]),
@@ -565,8 +593,8 @@ const cardEl=id=>document.querySelector(`.float[data-id="${CSS.escape(id)}"]`);
 const focusCard=id=>{const b=$('n-'+id);if(b){b.focus({preventScroll:true});b.scrollIntoView({block:'nearest',inline:'nearest'})}};
 function step(c,key){
  if(!c){const t=live().sort((a,b)=>a.created-b.created)[0];if(t)focusCard(t.id);return}
- const up=c.path.at(-2),sibs=up?kids(up):live().sort((a,b)=>a.created-b.created),i=sibs.findIndex(x=>x.id===c.n.id);
- const to=key==='ArrowLeft'?up:key==='ArrowRight'?(closed.has(c.n.id)?null:kids(c.n)[0]):sibs[i+(key==='ArrowDown'?1:-1)];
+ const up=c.path.at(-2),sibs=up?kids(up).filter(x=>!x.done):live().sort((a,b)=>a.created-b.created),i=sibs.findIndex(x=>x.id===c.n.id);
+ const to=key==='ArrowLeft'?up:key==='ArrowRight'?(closed.has(c.n.id)?null:kids(c.n).find(x=>!x.done)):sibs[i+(key==='ArrowDown'?1:-1)];
  if(to)focusCard(to.id)}
 addEventListener('keydown',e=>{
  const a=document.activeElement,typing=a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'),mod=e.ctrlKey||e.metaKey;
