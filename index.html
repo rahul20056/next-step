@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-pDfl/VC7CoC//IuHS8tIso0Udg3Xta0fTlVdq9f6sfI='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-xXz3dnVzkvveL9yua0KHro0w09DdW/p8hwu9QtJ0EaM='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -87,7 +87,7 @@ nav button[aria-pressed="true"]{background:var(--ink);color:var(--bg);font-weigh
 .banner h1{margin:12px 0}
 .wrap.wide{max-width:none}
 body.mapping{padding-bottom:0}
-.map{overflow:auto;border-radius:18px;border:2px solid var(--line);cursor:grab;overscroll-behavior:contain;margin-top:8px;background:radial-gradient(var(--line) 1.5px,transparent 1.5px) 0 0/24px 24px}
+.map{overflow:auto;border-radius:18px;border:2px solid var(--line);cursor:grab;overscroll-behavior:contain;margin-top:8px;background:radial-gradient(var(--line) 1.5px,transparent 1.5px) 0 0/24px 24px;background-attachment:local}
 .sizer{position:relative;overflow:hidden}
 .plane{position:absolute;left:0;top:0;transform-origin:0 0}
 .plane svg{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
@@ -421,7 +421,7 @@ function mapView(){
   for(const o of nodes){o.x=o.ax;o.y=o.ay;o.el.style.left=o.x+'px';o.el.style.top=o.y+'px'}
   size()}
  function size(){const w=Math.max(...nodes.map(o=>o.x+W))+80,H=Math.max(...nodes.map(o=>o.y+o.h))+80;
-  plane.style.width=w+'px';plane.style.height=H+'px';plane.style.transform=`scale(${zoom})`;sizer.style.width=w*zoom+'px';sizer.style.height=H*zoom+'px'}
+  plane.style.width=w+'px';plane.style.height=H+'px';plane.style.transform=`scale(${zoom})`;sizer.style.width=w*zoom+'px';sizer.style.height=H*zoom+'px';map.style.backgroundSize=24*zoom+'px '+24*zoom+'px'}
  function paint(ms){
   for(const o of nodes){o.bob=floating?Math.sin(ms/900+o.phase)*4:0;o.el.style.transform=`translateY(${o.bob}px)`}
   for(const o of nodes){if(!o.wire)continue;const a=o.parent,x1=a.x+W,y1=a.y+a.h/2+a.bob,x2=o.x-3,y2=o.y+o.h/2+o.bob,c=Math.max(30,Math.abs(x2-x1)/2);
@@ -438,7 +438,17 @@ function mapView(){
  const setZoom=(z,cx=map.clientWidth/2,cy=map.clientHeight/2)=>{autoFit=false;z=Math.min(1.6,Math.max(Math.min(.3,zoom),z));const px=(map.scrollLeft+cx)/zoom,py=(map.scrollTop+cy)/zoom;zoom=z;size();map.scrollLeft=px*z-cx;map.scrollTop=py*z-cy};
  const fit=()=>{autoFit=true;const w=Math.max(...nodes.map(o=>o.x+W))+24,H=Math.max(...nodes.map(o=>o.y+o.h))+24;zoom=Math.min(1,map.clientWidth/w,map.clientHeight/H);size();map.scrollLeft=map.scrollTop=0};
  const at=(x,y)=>{const r=map.getBoundingClientRect();return[x-r.left,y-r.top]};
- map.addEventListener('wheel',e=>{if(e.shiftKey)return;e.preventDefault();const d=e.deltaMode===1?e.deltaY*30:e.deltaY;setZoom(zoom*Math.exp(-Math.max(-60,Math.min(60,d))*(e.ctrlKey?.012:.002)),...at(e.clientX,e.clientY))},{passive:false});
+ /* trackpad: two fingers move, pinch zooms. Mouse wheel: zooms. Browsers don't say which one it is, so go by the shape of the scroll:
+    a wheel notch is straight up or down in steps of 120; a trackpad sends small or uneven or sideways steps */
+ let padUntil=0;
+ const fromTrackpad=e=>e.timeStamp<padUntil||(e.deltaMode===0&&(e.deltaX!==0||(e.wheelDeltaY?Math.abs(e.wheelDeltaY)%120!==0:Math.abs(e.deltaY)<50)));
+ map.addEventListener('wheel',e=>{if(e.shiftKey&&!e.ctrlKey)return;e.preventDefault();const unit=e.deltaMode===1?30:1;
+  if(!e.ctrlKey&&fromTrackpad(e)){padUntil=e.timeStamp+500;autoFit=false;map.scrollBy(e.deltaX*unit,e.deltaY*unit);return}
+  const d=e.deltaY*unit;setZoom(zoom*Math.exp(-Math.max(-60,Math.min(60,d))*(e.ctrlKey?.012:.002)),...at(e.clientX,e.clientY))},{passive:false});
+ /* Safari on a Mac reports a pinch its own way */
+ let from=1;
+ map.addEventListener('gesturestart',e=>{if(touch.matches)return;e.preventDefault();from=zoom});
+ map.addEventListener('gesturechange',e=>{if(touch.matches)return;e.preventDefault();setZoom(from*e.scale,...at(e.clientX,e.clientY))});
  let pinch=0;
  map.addEventListener('touchmove',e=>{if(e.touches.length!==2)return;e.preventDefault();const[a,b]=e.touches,d=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);if(pinch)setZoom(zoom*d/pinch,...at((a.clientX+b.clientX)/2,(a.clientY+b.clientY)/2));pinch=d},{passive:false});
  map.addEventListener('touchend',()=>pinch=0);
@@ -725,7 +735,7 @@ function helpView(){
   panel('How it works',[['Add','Type in the box at the bottom of the board'],['Description','Press Enter after the title to write it'],['Enter key','Title, description, date, time, then Add'],['Save a new task','Tap Add, or press Ctrl or ⌘ + Enter'],['New line in description','Shift + Enter on a computer, Enter on a phone'],['+ on a card','Add a step under it'],['Circle','Mark it done'],['Card name','Open it: description, date, reminders'],['Finished ones','Hidden from the board. Tap Show done to see them'],['History','Finished tasks, with date and time'],['Time and reminders','Open a card, add a time, then set reminders'],['Phone back button','Goes to the previous screen']]),
   h('section',{class:'panel'},h('h2',null,'Notifications'),notifyRow()),
   panel('Learn these 4 keys first',[['Esc','Close, cancel or go back'],['N','New task'],['A','Add a step under the card your mouse is on'],['D','Mark that card done']]),
-  panel('Mouse',[['Scroll wheel','Zoom in and out where you point'],['Shift + wheel','Scroll the board'],['Drag','Move around the board'],['Double-click empty space','New task'],['Right-click','Menu of actions'],['Pinch (phone)','Zoom in and out']]),
+  panel('Mouse and trackpad',[['Scroll wheel','Zoom in and out where you point'],['Trackpad: two fingers','Move the board'],['Trackpad: pinch','Zoom in and out'],['Shift + wheel','Scroll the board'],['Drag','Move around the board'],['Double-click empty space','New task'],['Right-click','Menu of actions'],['Pinch (phone)','Zoom in and out']]),
   panel('More board keys',[['+  −  0','Zoom in, out, normal size'],['F','Fit everything on screen'],['P','Stop or start floating'],['H','Show or hide finished ones'],['Arrow keys','Go card to card, or move around']]),
   panel('More card keys',[['Enter','Open the chosen card'],['Y','Due today'],['R','Rename'],['C','Fold or unfold'],['Del','Delete']]),
   panel('Anywhere',[[standalone?'1  2  3  4  5':'1  2  3  4',standalone?'Board, Dates, History, Help, Sync':'Board, Dates, History, Help'],...(standalone?[['S','Sync now']]:[]),['Ctrl or ⌘ + Z','Undo the last done or delete'],['?','Open this Help screen']]),
