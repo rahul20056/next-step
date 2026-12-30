@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-b9y5d/yy9T7YGwUDywhlKl/B1RBN265G7Ww1jrPgSeg='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-N9VRl2WqbplgaXh5EqbEcIL2GPHiozMSHdmZfeKGFqc='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -73,6 +73,7 @@ details{margin-top:16px}summary{cursor:pointer;color:var(--soft);padding:10px 4p
 #add .line{display:flex;gap:8px}
 #new{flex:1}
 #descbtn{border:2px solid var(--line);border-radius:14px;background:var(--paper);min-height:44px;padding:4px 14px;font-weight:600}
+#newhint{display:block;font-size:13px;color:var(--soft);margin-top:-4px}
 #newnote{display:block;width:100%;min-height:64px;max-height:28vh;resize:none;field-sizing:content}
 nav{display:flex;gap:4px}
 nav button{flex:1;padding:4px;color:var(--soft)}
@@ -139,7 +140,8 @@ textarea{font:inherit;color:inherit;background:var(--paper);border:2px solid var
 .banner button{display:block;width:100%;text-align:left;padding:0;font:inherit;border-radius:8px}
 .banner textarea{width:100%;margin:8px 0;font-size:20px;font-weight:700;background:#fff;color:#17224d}
 .banner .bar{padding-bottom:8px}
-textarea.note{display:block;width:100%;border:0;background:none;padding:0;min-height:72px;resize:vertical;line-height:1.6;field-sizing:content}
+textarea.note{display:block;width:100%;background:var(--bg);border:2px solid var(--line);border-radius:12px;padding:10px 12px;min-height:96px;resize:vertical;line-height:1.6;field-sizing:content;caret-color:var(--ink);scroll-padding:10px}
+textarea:focus-visible{outline:3px solid var(--go);outline-offset:0}
 .panel .note-text{white-space:pre-wrap;overflow-wrap:anywhere}
 details.panel summary{color:var(--ink);font-weight:600;padding:0;min-height:32px}
 details.panel[open] summary{margin-bottom:10px}
@@ -156,7 +158,8 @@ button.wide{display:block;width:100%;text-align:left;font-weight:600}
 <div class="bar chips" id="newdates" hidden><span id="newchips" style="display:contents"></span><span id="newdesc" style="display:contents"></span></div>
 <button type="button" class="link" id="untarget" hidden>Add a new task instead</button>
 <div class="line"><input type="text" id="new" autocomplete="off" maxlength="1000" aria-label="Title"><button class="primary">Add</button></div>
-<textarea id="newnote" rows="2" aria-label="Description" placeholder="Description (optional)" hidden></textarea>
+<textarea id="newnote" rows="2" aria-label="Description" placeholder="Description (optional)" aria-describedby="newhint" hidden></textarea>
+<small id="newhint" hidden>Enter saves. Shift + Enter makes a new line.</small>
 </form>
 <nav aria-label="Screens"><button data-v="tasks">Board</button><button data-v="dates">Dates</button><button data-v="history">History</button><button data-v="help">Help</button><button data-v="sync" hidden>Sync</button></nav>
 </div>
@@ -301,7 +304,7 @@ function pickField({id,value,commit,live,label,placeholder,show,read,tidy,draw,b
   onclick:open,
   oninput:e=>{if(tidy&&!String(e.inputType).startsWith('delete')&&el.selectionStart===el.value.length)el.value=tidy(el.value);changed();fill()},
   onkeydown:e=>{if(e.key==='ArrowDown'){e.preventDefault();e.stopPropagation();open()}
-   else if(e.key==='Enter'&&(dirty||box?.input===el)){e.preventDefault();closeBox();if(live){el.blur();$('new').focus()}else finish()}},
+   else if(e.key==='Enter'&&(live||dirty||box?.input===el)){e.preventDefault();closeBox();if(live){el.blur();(id==='newdue'?$('newtime'):document.querySelector('#add .primary')).focus()}else finish()}},
   onblur:()=>{if(switching)return;closeBox();if(touch.matches)el.inputMode='none';finish(true)}});
  el.dataset.keys='text';
  return el}
@@ -330,13 +333,22 @@ function dateField(id,value,commit,live,label){
   draw,bad:'Type a date like 30/12 or 30 Dec'});
  el.dataset.keys='numeric';return el}
 function drawNewDates(){const busy=!!($('new').value||newDue||newTime||$('newnote').value||newOpen),small=phone.matches;
- $('newdates').hidden=!busy;$('newnote').hidden=small?!newOpen:!busy;
+ $('newdates').hidden=!busy;$('newnote').hidden=small?!newOpen:!busy;$('newhint').hidden=$('newnote').hidden||touch.matches;
  $('newchips').replaceChildren(...dateButtons(newDue,d=>{newDue=d;if(!d)newTime='';drawNewDates()},'newdue',d=>{newDue=d}));
  if(document.activeElement!==$('newtime'))$('newtime').value=showTime(newTime);
  $('newdesc').replaceChildren(...(small?[h('button',{type:'button',id:'descbtn','aria-expanded':String(newOpen),'aria-controls':'newnote',onclick:()=>{newOpen=!newOpen;drawNewDates();if(newOpen)$('newnote').focus()}},newOpen?'Hide description':$('newnote').value.trim()?'✓ Description':'+ Description')]:[]))}
 $('newdates').insertBefore(timeInput('newtime','',()=>drawNewDates(),v=>{newTime=v;if(v&&!newDue)newDue=plus(0)}),$('newdesc'));
 phone.addEventListener('change',()=>{drawNewDates();render()});
-$('newnote').onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();$('add').requestSubmit()}};
+/* in a description Enter saves and Shift + Enter starts a new line. A phone keyboard has no Shift + Enter, so there Enter stays a new line */
+const NOTEHINT='Enter saves. Shift + Enter makes a new line.';
+const entersSave=e=>e.key==='Enter'&&!e.isComposing&&!e.shiftKey&&(!touch.matches||e.ctrlKey||e.metaKey);
+$('newnote').onkeydown=e=>{if(entersSave(e)){e.preventDefault();$('add').requestSubmit()}};
+/* Enter moves on to the next box. Only Add, or Ctrl or ⌘ + Enter, saves */
+$('new').enterKeyHint='next';
+$('new').onkeydown=e=>{if(e.key!=='Enter'||e.isComposing)return;e.preventDefault();
+ if(!$('new').value.trim())return;
+ if(e.ctrlKey||e.metaKey){$('add').requestSubmit();return}
+ if(phone.matches)newOpen=true;drawNewDates();$('newnote').focus()};
 const newNote=()=>{const v=$('newnote').value.trim();return v?{note:v}:{}};
 const newWhen=()=>({due:newDue,...(newDue&&newTime&&{time:newTime,remSet:Date.now()})});
 function resetAdd(){newTime='';newDue=null;newOpen=false;$('new').value='';if($('newtime'))$('newtime').value='';$('newnote').value='';drawNewDates()}
@@ -457,15 +469,15 @@ function itemView(t,path){const n=path.at(-1),up=path.at(-2),gone=!!(t.done||t.d
  const back=h('button',{class:'link',id:'back',onclick:()=>{if(up)openItem(t,up.id);else show(view)}},'‹ '+(up?label(up):view==='history'?'History':'My board'));
  const startRename=()=>{renaming=true;render();$('rename').focus()};
  let title=h('h1',null,past?label(n):h('button',{type:'button',title:'Tap to rename',onclick:startRename},label(n)));
- if(renaming){const inp=h('textarea',{id:'rename',rows:3,maxLength:1000,'aria-label':'Title',onkeydown:e=>{if(e.key==='Enter'){e.preventDefault();inp.form.requestSubmit()}}});inp.value=label(n);
+ if(renaming){const inp=h('textarea',{id:'rename',rows:3,maxLength:1000,'aria-label':'Title',onkeydown:e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();inp.form.requestSubmit();noteOpen=true;render();$('note')?.focus()}}});inp.value=label(n);
   title=h('form',{onsubmit:e=>{e.preventDefault();const v=inp.value.trim();renaming=false;if(v)change(t,n.id,x=>{x[isTask?'title':'text']=v});else render()}},inp,h('div',{class:'bar'},h('button',{class:'primary'},'Save title')))}
  let about;
  if(past)about=n.note&&h('section',{class:'panel'},h('h2',null,'Description'),h('p',{class:'note-text'},n.note));
- else{const box=h('textarea',{class:'note',id:'note',placeholder:'Add details, links or notes','aria-label':'Description',oninput:()=>{draft={task:t.id,id:n.id,value:box.value};clearTimeout(draftT);draftT=setTimeout(flushNote,600)},onblur:flushNote});box.value=n.note||'';
-  if(!CSS.supports('field-sizing','content'))queueMicrotask(()=>{box.style.height=Math.max(72,box.scrollHeight)+'px'});
+ else{const box=h('textarea',{class:'note',id:'note',placeholder:'Add details, links or notes','aria-label':'Description',oninput:()=>{draft={task:t.id,id:n.id,value:box.value};clearTimeout(draftT);draftT=setTimeout(flushNote,600)},onblur:flushNote,onkeydown:e=>{if(entersSave(e)){e.preventDefault();box.blur()}}});box.value=n.note||'';
+  if(!CSS.supports('field-sizing','content'))queueMicrotask(()=>{box.style.height=Math.max(96,box.scrollHeight+4)+'px'});
   about=phone.matches&&!n.note&&!noteOpen&&draft?.id!==n.id
    ?h('button',{type:'button',class:'panel wide',id:'addnote',onclick:()=>{noteOpen=true;render();$('note').focus()}},'+ Add description')
-   :h('section',{class:'panel'},h('h2',null,'Description'),box)}
+   :h('section',{class:'panel'},h('h2',null,'Description'),box,!touch.matches&&h('small',{class:'quiet'},NOTEHINT))}
  return[back,h('div',{class:'banner'+tint(t)},title),
   past&&h('p',{class:'quiet'},t.deletedAt?'Deleted '+stamp(t.deletedAt):n.done?'Finished '+stamp(n.doneAt):'Not finished yet'),
   about,
@@ -705,7 +717,7 @@ function openHelp(){show('help')}
 function helpView(){
  const panel=(title,list)=>h('section',{class:'panel'},h('h2',null,title),h('dl',null,list.flatMap(([k,v])=>[h('dt',null,k),h('dd',null,v)])));
  return[h('h1',null,'Help'),
-  panel('How it works',[['Add','Type in the box at the bottom of the board'],['Description','Add it under the title. On a phone, tap + Description. Ctrl or ⌘ + Enter adds the task'],['+ on a card','Add a step under it'],['Circle','Mark it done'],['Card name','Open it: description, date, reminders'],['Finished ones','Hidden from the board. Tap Show done to see them'],['History','Finished tasks, with date and time'],['Time and reminders','Open a card, add a time, then set reminders'],['Phone back button','Goes to the previous screen']]),
+  panel('How it works',[['Add','Type in the box at the bottom of the board'],['Description','Press Enter after the title to write it'],['Save a new task','Tap Add. On a computer, Enter in the description also saves'],['New line in description','Shift + Enter on a computer, Enter on a phone'],['+ on a card','Add a step under it'],['Circle','Mark it done'],['Card name','Open it: description, date, reminders'],['Finished ones','Hidden from the board. Tap Show done to see them'],['History','Finished tasks, with date and time'],['Time and reminders','Open a card, add a time, then set reminders'],['Phone back button','Goes to the previous screen']]),
   h('section',{class:'panel'},h('h2',null,'Notifications'),notifyRow()),
   panel('Learn these 4 keys first',[['Esc','Close, cancel or go back'],['N','New task'],['A','Add a step under the card your mouse is on'],['D','Mark that card done']]),
   panel('Mouse',[['Scroll wheel','Zoom in and out where you point'],['Shift + wheel','Scroll the board'],['Drag','Move around the board'],['Double-click empty space','New task'],['Right-click','Menu of actions'],['Pinch (phone)','Zoom in and out']]),
