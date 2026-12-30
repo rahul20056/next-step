@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-zXXHFI3RlGNKxIAjPE/Mhyy6FzMojoz0qUNlAuKWOEQ='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-TNkhmDPN0m6DwIYjcc0g0Mq6zH4BdMgaKE5/LBpEsD8='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -62,6 +62,8 @@ details{margin-top:16px}summary{cursor:pointer;color:var(--soft);padding:10px 4p
 #add{display:grid;gap:8px;margin-bottom:8px}
 #add .line{display:flex;gap:8px}
 #new{flex:1}
+#descbtn{border:2px solid var(--line);border-radius:14px;background:var(--paper);min-height:44px;padding:4px 14px;font-weight:600}
+#newnote{display:block;width:100%;min-height:64px;max-height:28vh;resize:none;field-sizing:content}
 nav{display:flex;gap:4px}
 nav button{flex:1;padding:4px;color:var(--soft)}
 nav button[aria-pressed="true"]{background:var(--ink);color:var(--bg);font-weight:600}
@@ -130,6 +132,7 @@ textarea.note{display:block;width:100%;border:0;background:none;padding:0;min-he
 .panel .note-text{white-space:pre-wrap;overflow-wrap:anywhere}
 details.panel summary{color:var(--ink);font-weight:600;padding:0;min-height:32px}
 details.panel[open] summary{margin-bottom:10px}
+button.wide{display:block;width:100%;text-align:left;font-weight:600}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
 .actions .primary{flex:1 1 180px}
 </style>
@@ -141,7 +144,8 @@ details.panel[open] summary{margin-bottom:10px}
 <form id="add" novalidate>
 <div class="bar chips" id="newdates" hidden></div>
 <button type="button" class="link" id="untarget" hidden>Add a new task instead</button>
-<div class="line"><input type="text" id="new" autocomplete="off" maxlength="1000"><button class="primary">Add</button></div>
+<div class="line"><input type="text" id="new" autocomplete="off" maxlength="1000" aria-label="Title"><button class="primary">Add</button></div>
+<textarea id="newnote" rows="2" aria-label="Description" placeholder="Description (optional)" hidden></textarea>
 </form>
 <nav aria-label="Screens"><button data-v="tasks">Board</button><button data-v="dates">Dates</button><button data-v="history">History</button><button data-v="help">Help</button><button data-v="sync" hidden>Sync</button></nav>
 </div>
@@ -218,22 +222,29 @@ function remove(t,id){t=fresh(t);const before=copy(t);
  else{here={task:t.id,node:find(t,id).at(-2).id};change(t,id,(x,up)=>{up.steps=up.steps.filter(c=>c.id!==id)});toast('Step removed.',()=>put(before))}}
 
 function show(v){flushNote();autoFit=true;view=v;here=null;target=null;renaming=false;sure=false;day=null;resetAdd();try{localStorage.setItem('view2',v)}catch{}scrollTo(0,0);render()}
-function openItem(t,id){flushNote();remOpen=false;target=null;if(view!=='history')view='tasks';here={task:t.id,node:id};renaming=false;sure=false;resetAdd();scrollTo(0,0);render()}
+function openItem(t,id){flushNote();remOpen=false;noteOpen=false;target=null;if(view!=='history')view='tasks';here={task:t.id,node:id};renaming=false;sure=false;resetAdd();scrollTo(0,0);render()}
 
 /* date buttons, used when adding and when editing */
 function dateButtons(value,pick,key){
  const b=(name,d)=>h('button',{type:'button',class:'btn','aria-pressed':String(value===d),onclick:()=>pick(value===d?null:d)},name);
  return[b('Today',plus(0)),b('Tomorrow',plus(1)),h('input',{type:'date',id:key,value:value||'','aria-label':'Pick a date',onchange:e=>pick(e.target.value||null)})]}
-let newTime='';
+let newTime='',newOpen=false,noteOpen=false;
+const phone=matchMedia('(max-width:700px)');
 const timeInput=(id,value,pick)=>h('input',{type:'time',id,value:value||'','aria-label':'Time',onchange:e=>pick(e.target.value)});
-function drawNewDates(){$('newdates').hidden=!$('new').value&&!newDue&&!newTime;$('newdates').replaceChildren(...dateButtons(newDue,d=>{newDue=d;if(!d)newTime='';drawNewDates()},'newdue'),timeInput('newtime',newTime,v=>{newTime=v;if(v&&!newDue)newDue=plus(0);drawNewDates()}))}
+function drawNewDates(){const busy=!!($('new').value||newDue||newTime||$('newnote').value||newOpen),small=phone.matches;
+ $('newdates').hidden=!busy;$('newnote').hidden=small?!newOpen:!busy;
+ $('newdates').replaceChildren(...dateButtons(newDue,d=>{newDue=d;if(!d)newTime='';drawNewDates()},'newdue'),timeInput('newtime',newTime,v=>{newTime=v;if(v&&!newDue)newDue=plus(0);drawNewDates()}),
+  ...(small?[h('button',{type:'button',id:'descbtn','aria-expanded':String(newOpen),'aria-controls':'newnote',onclick:()=>{newOpen=!newOpen;drawNewDates();if(newOpen)$('newnote').focus()}},newOpen?'Hide description':$('newnote').value.trim()?'✓ Description':'+ Description')]:[]))}
+phone.addEventListener('change',()=>{drawNewDates();render()});
+$('newnote').onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();$('add').requestSubmit()}};
+const newNote=()=>{const v=$('newnote').value.trim();return v?{note:v}:{}};
 const newWhen=()=>({due:newDue,...(newDue&&newTime&&{time:newTime,remSet:Date.now()})});
-function resetAdd(){newTime='';newDue=null;$('new').value='';drawNewDates()}
-$('new').oninput=()=>{if($('newdates').hidden===!!$('new').value)drawNewDates()};
+function resetAdd(){newTime='';newDue=null;newOpen=false;$('new').value='';$('newnote').value='';drawNewDates()}
+$('new').oninput=()=>{if($('newdates').hidden===!!$('new').value||!$('new').value)drawNewDates()};
 $('add').onsubmit=e=>{e.preventDefault();const name=$('new').value.trim();if(!ready||!name){$('new').focus();return}
  const at=here||target,t=at&&tasks.find(x=>x.id===at.task);
- if(t){change(t,at.node,x=>{mark(x,false);x.steps=[...kids(x),{id:uid(),text:name,done:false,...newWhen()}]});resetAdd();$('new').focus()}
- else{const n={id:uid(),title:name,...newWhen(),done:false,created:Date.now(),steps:[]};resetAdd();put(n)}};
+ if(t){change(t,at.node,x=>{mark(x,false);x.steps=[...kids(x),{id:uid(),text:name,done:false,...newNote(),...newWhen()}]});resetAdd();$('new').focus()}
+ else{const n={id:uid(),title:name,...newNote(),...newWhen(),done:false,created:Date.now(),steps:[]};resetAdd();put(n)}};
 $('untarget').onclick=()=>{target=null;render();$('new').focus()};
 
 /* one row: ring shows how much is finished inside, tapping the name goes inside */
@@ -339,7 +350,9 @@ function itemView(t,path){const n=path.at(-1),up=path.at(-2),gone=!!(t.done||t.d
  if(past)about=n.note&&h('section',{class:'panel'},h('h2',null,'Description'),h('p',{class:'note-text'},n.note));
  else{const box=h('textarea',{class:'note',id:'note',placeholder:'Add details, links or notes','aria-label':'Description',oninput:()=>{draft={task:t.id,id:n.id,value:box.value};clearTimeout(draftT);draftT=setTimeout(flushNote,600)},onblur:flushNote});box.value=n.note||'';
   if(!CSS.supports('field-sizing','content'))queueMicrotask(()=>{box.style.height=Math.max(72,box.scrollHeight)+'px'});
-  about=h('section',{class:'panel'},h('h2',null,'Description'),box)}
+  about=phone.matches&&!n.note&&!noteOpen&&draft?.id!==n.id
+   ?h('button',{type:'button',class:'panel wide',id:'addnote',onclick:()=>{noteOpen=true;render();$('note').focus()}},'+ Add description')
+   :h('section',{class:'panel'},h('h2',null,'Description'),box)}
  return[back,h('div',{class:'banner'+tint(t)},title),
   past&&h('p',{class:'quiet'},t.deletedAt?'Deleted '+stamp(t.deletedAt):n.done?'Finished '+stamp(n.doneAt):'Not finished yet'),
   about,
@@ -579,7 +592,7 @@ function openHelp(){show('help')}
 function helpView(){
  const panel=(title,list)=>h('section',{class:'panel'},h('h2',null,title),h('dl',null,list.flatMap(([k,v])=>[h('dt',null,k),h('dd',null,v)])));
  return[h('h1',null,'Help'),
-  panel('How it works',[['Add','Type in the box at the bottom of the board'],['+ on a card','Add a step under it'],['Circle','Mark it done'],['Card name','Open it: description, date, reminders'],['Finished steps','Hidden from the board; open the card to see them'],['History','Finished tasks, with date and time'],['Time and reminders','Open a card, add a time, then set reminders'],['Phone back button','Goes to the previous screen']]),
+  panel('How it works',[['Add','Type in the box at the bottom of the board'],['Description','Add it under the title. On a phone, tap + Description. Ctrl or ⌘ + Enter adds the task'],['+ on a card','Add a step under it'],['Circle','Mark it done'],['Card name','Open it: description, date, reminders'],['Finished steps','Hidden from the board; open the card to see them'],['History','Finished tasks, with date and time'],['Time and reminders','Open a card, add a time, then set reminders'],['Phone back button','Goes to the previous screen']]),
   h('section',{class:'panel'},h('h2',null,'Notifications'),notifyRow()),
   panel('Learn these 4 keys first',[['Esc','Close, cancel or go back'],['N','New task'],['A','Add a step under the card your mouse is on'],['D','Mark that card done']]),
   panel('Mouse',[['Scroll wheel','Zoom in and out where you point'],['Shift + wheel','Scroll the board'],['Drag','Move around the board'],['Double-click empty space','New task'],['Right-click','Menu of actions'],['Pinch (phone)','Zoom in and out']]),
