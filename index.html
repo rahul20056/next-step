@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-xXz3dnVzkvveL9yua0KHro0w09DdW/p8hwu9QtJ0EaM='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-f794UTxi6FkemQeLwBXZwZb0zKN1MSxdljY0qN09LFY='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -135,6 +135,9 @@ textarea{font:inherit;color:inherit;background:var(--paper);border:2px solid var
 .float .go .name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .float .go small.has{color:var(--soft)}
 .float.done{opacity:.7;box-shadow:none}
+.float.hub .go{padding:0;text-align:center;color:inherit}
+.openrow{padding:0 6px 6px}.openrow .open{width:100%;min-height:34px;border:2px solid #17224d33;border-radius:12px;font-weight:600;font-size:13px}
+.crumb{min-width:0}.crumb .link{padding:0}.crumb h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .row .name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .banner h1{font-size:24px;line-height:1.3}
 .banner button{display:block;width:100%;text-align:left;padding:0;font:inherit;border-radius:8px}
@@ -170,7 +173,7 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const plus=n=>{const d=new Date();d.setDate(d.getDate()+n);return iso(d)};
 const copy=t=>JSON.parse(JSON.stringify(t));
-let tasks=[],view='tasks',here=null,day=null,renaming=false,newDue=null,col=null,ready=false,status='Loading your tasks…',sure=false;
+let tasks=[],view='tasks',here=null,board=null,day=null,renaming=false,newDue=null,col=null,ready=false,status='Loading your tasks…',sure=false;
 try{const v=localStorage.getItem('view2');if(['tasks','dates','history','help','sync'].includes(v))view=v}catch{}
 
 /* saving: private per person in the artifact database, browser storage if that is unavailable */
@@ -235,8 +238,8 @@ function remove(t,id){t=fresh(t);const before=copy(t);
  if(id===t.id){here=null;put({...copy(t),deletedAt:Date.now()});toast('Moved to History.',()=>put(before))}
  else{here={task:t.id,node:find(t,id).at(-2).id};change(t,id,(x,up)=>{up.steps=up.steps.filter(c=>c.id!==id)});toast('Step removed.',()=>put(before))}}
 
-function show(v){flushNote();autoFit=true;view=v;here=null;target=null;renaming=false;sure=false;day=null;resetAdd();try{localStorage.setItem('view2',v)}catch{}scrollTo(0,0);render()}
-function openItem(t,id){flushNote();remOpen=false;noteOpen=false;target=null;if(view!=='history')view='tasks';here={task:t.id,node:id};renaming=false;sure=false;resetAdd();scrollTo(0,0);render()}
+function show(v){flushNote();autoFit=true;view=v;here=null;board=null;target=null;renaming=false;sure=false;day=null;resetAdd();try{localStorage.setItem('view2',v)}catch{}scrollTo(0,0);render()}
+function openItem(t,id,fromBoard){flushNote();remOpen=false;noteOpen=false;target=null;if(view!=='history'){if(view!=='tasks')board=null;view='tasks'}here={task:t.id,node:id,...(fromBoard&&{fb:true})};renaming=false;sure=false;resetAdd();scrollTo(0,0);render()}
 
 /* date buttons, used when adding and when editing */
 function dateButtons(value,pick,key,live){
@@ -361,7 +364,7 @@ $('new').oninput=()=>{if($('newdates').hidden===!!$('new').value||!$('new').valu
 $('add').onsubmit=e=>{e.preventDefault();const name=$('new').value.trim();if(!ready||!name){$('new').focus();return}
  const tm=$('newtime');if(tm.value.trim()&&!readTime(tm.value)){tm.setCustomValidity('Type a time like 2:30 pm');tm.reportValidity();return}
  const dt=$('newdue');if(dt?.value.trim()&&!readDate(dt.value)){dt.setCustomValidity('Type a date like 30/12 or 30 Dec');dt.reportValidity();return}
- const at=here||target,t=at&&tasks.find(x=>x.id===at.task);
+ const at=here||target||(view==='tasks'&&board),t=at&&tasks.find(x=>x.id===at.task);
  if(t){change(t,at.node,x=>{mark(x,false);x.steps=[...kids(x),{id:uid(),text:name,done:false,...newNote(),...newWhen()}]});resetAdd();$('new').focus()}
  else{const n={id:uid(),title:name,...newNote(),...newWhen(),done:false,created:Date.now(),steps:[]};resetAdd();put(n)}};
 $('untarget').onclick=()=>{target=null;render();$('new').focus()};
@@ -388,30 +391,35 @@ const doneButton=()=>h('button',{class:'btn',id:'donebtn','aria-pressed':String(
 const W=168,GAPX=56,GAPY=18;
 let closed=new Set();try{closed=new Set(JSON.parse(localStorage.getItem('closed'))||[])}catch{}
 function fold(id){closed.has(id)?closed.delete(id):closed.add(id);try{localStorage.setItem('closed',JSON.stringify([...closed]))}catch{}render()}
+function foldAll(ids,shut){for(const id of ids)shut?closed.add(id):closed.delete(id);try{localStorage.setItem('closed',JSON.stringify([...closed]))}catch{}target=null;autoFit=true;render();$(shut?'collapseall':'expandall')?.focus()}
 let dragging=false,draw=null,target=null,zoom=1,autoFit=true,scrollAt={x:0,y:0},floating=!matchMedia('(prefers-reduced-motion:reduce)').matches;
 try{const f=localStorage.getItem('floating');if(f)floating=f==='1'}catch{}
+/* each card has a board of its own: the card in the middle, everything inside it around it */
+function openBoard(t,id){flushNote();view='tasks';here=null;board={task:t.id,node:id};target=null;renaming=false;sure=false;autoFit=true;resetAdd();render()}
+const boardItem=()=>board&&item(board.task,board.node);
 function mapView(){
- const list=boardList();
+ const list=boardList(),bt=boardItem(),base=bt?bt.path.length:0;
  const svgNS='http://www.w3.org/2000/svg',S=(tag,a)=>{const e=document.createElementNS(svgNS,tag);for(const k in a)e.setAttribute(k,a[k]);return e};
  const svg=S('svg',{width:1,height:1,'aria-hidden':'true'}),defs=S('defs',{}),mk=S('marker',{id:'tip',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:5,markerHeight:5,orient:'auto'});
  mk.append(S('path',{d:'M0 0L10 5L0 10z',style:'fill:var(--soft)'}));defs.append(mk);svg.append(defs);
  const plane=h('div',{class:'plane'}),sizer=h('div',{class:'sizer'},plane),map=h('div',{class:'map'},sizer);plane.append(svg);
  const nodes=[];
  function make(t,n,parent,depth){
-  const hub=!n,k=hub?list:closed.has(n.id)?[]:shown(kids(n));let el;
-  if(hub)el=h('div',{class:'float hub'},'My tasks');
+  const hub=!n,k=hub?(bt?shown(kids(bt.n)):list):!closed.has(n.id)?shown(kids(n)):[];let el;
+  if(hub)el=bt?h('div',{class:'float hub'},h('button',{class:'go',title:'Open the details of '+label(bt.n),onclick:()=>openItem(bt.t,bt.n.id,true)},h('span',{class:'name'},label(bt.n)))):h('div',{class:'float hub'},'My tasks');
   else{const d=n.due,all=shown(kids(n)).length,shut=closed.has(n.id);
    const info=n.done?'Done '+stamp(n.doneAt):d?when(n):'';
    el=h('div',{'data-id':n.id,'data-task':t.id,class:'float'+(n===t?tint(t):' '+tint(t).split(' ').pop())+(n.done?' done':'')+(target?.node===n.id?' picked':'')},
-    h('button',{class:'go',id:'n-'+n.id,title:label(n),onclick:()=>openItem(t,n.id)},
+    h('button',{class:'go',id:'n-'+n.id,title:label(n),onclick:()=>openItem(t,n.id,true)},
      h('span',{class:'name',title:label(n)},label(n)),info&&h('small',{class:n.done?'':isLate(n)?'late':d===plus(0)?'today':''},info),n.note&&h('small',{class:'has'},'≡ Has description')),
     h('div',{class:'tools'},
      h('button',{class:'ring'+(n.done?' on':''),'aria-label':(n.done?'Mark not done: ':'Mark done: ')+label(n),onclick:()=>toggle(t,n.id)},h('i',{style:`--p:${Math.round(ratio(n)*360)}deg`},n.done?'✓':'')),
      all>0&&h('button',{'aria-label':(shut?'Show':'Hide')+' steps under '+label(n),'aria-expanded':String(!shut),onclick:()=>fold(n.id)},shut?'▸ '+all:'▾'),
-     depth<=MAX&&h('button',{'aria-label':'Add a step under '+label(n),onclick:()=>{target={task:t.id,node:n.id};closed.delete(n.id);render();$('new').focus()}},'+')))}
+     base+depth<=MAX&&h('button',{'aria-label':'Add a step under '+label(n),onclick:()=>{target={task:t.id,node:n.id};closed.delete(n.id);render();$('new').focus()}},'+')),
+    h('div',{class:'tools openrow'},h('button',{class:'open','aria-label':'Open board of '+label(n),onclick:()=>openBoard(t,n.id)},'Open board'+(all?' ('+all+')':''))))}
   const node={t,n,el,parent,depth,phase:nodes.length*1.7,kids:[],wire:null};nodes.push(node);plane.append(el);
   if(parent){node.wire=S('path',{class:'wire','marker-end':'url(#tip)'});svg.append(node.wire)}
-  node.kids=k.map(c=>make(hub?c:t,c,node,depth+1));return node}
+  node.kids=k.map(c=>make(hub?(bt?bt.t:c):t,c,node,depth+1));return node}
  const root=make(null,null,null,0);
  function place(){
   let cursor=24;
@@ -441,7 +449,7 @@ function mapView(){
  /* trackpad: two fingers move, pinch zooms. Mouse wheel: zooms. Browsers don't say which one it is, so go by the shape of the scroll:
     a wheel notch is straight up or down in steps of 120; a trackpad sends small or uneven or sideways steps */
  let padUntil=0;
- const fromTrackpad=e=>e.timeStamp<padUntil||(e.deltaMode===0&&(e.deltaX!==0||(e.wheelDeltaY?Math.abs(e.wheelDeltaY)%120!==0:Math.abs(e.deltaY)<50)));
+ const fromTrackpad=e=>e.timeStamp<padUntil||(e.deltaMode===0&&(e.deltaX!==0||(Math.abs(e.deltaY)<40&&!(e.wheelDeltaY&&Math.abs(e.wheelDeltaY)%120===0))));
  map.addEventListener('wheel',e=>{if(e.shiftKey&&!e.ctrlKey)return;e.preventDefault();const unit=e.deltaMode===1?30:1;
   if(!e.ctrlKey&&fromTrackpad(e)){padUntil=e.timeStamp+500;autoFit=false;map.scrollBy(e.deltaX*unit,e.deltaY*unit);return}
   const d=e.deltaY*unit;setZoom(zoom*Math.exp(-Math.max(-60,Math.min(60,d))*(e.ctrlKey?.012:.002)),...at(e.clientX,e.clientY))},{passive:false});
@@ -454,17 +462,23 @@ function mapView(){
  map.addEventListener('touchend',()=>pinch=0);
  map.ondblclick=e=>{if(!e.target.closest('.float'))newTask()};
  map.oncontextmenu=e=>{const o=nodes.find(x=>x.el===e.target.closest('.float'));e.preventDefault();openMenu(o?.n?o:null,e.clientX,e.clientY)};
+ /* every card on this board that has a fold arrow, including the ones hidden inside a folded card */
+ const folds=[];(function look(cards){for(const c of cards){const k=shown(kids(c));if(k.length){folds.push(c.id);look(k)}}})(bt?shown(kids(bt.n)):list);
  const controls=h('div',{class:'controls'},
   h('button',{class:'btn','aria-label':'Zoom out',onclick:()=>setZoom(zoom-.2)},'−'),
   h('button',{class:'btn','aria-label':'Zoom in',onclick:()=>setZoom(zoom+.2)},'+'),
   h('button',{class:'btn','aria-pressed':String(floating),onclick:()=>{floating=!floating;try{localStorage.setItem('floating',floating?'1':'0')}catch{}render()}},floating?'Stop floating':'Float'),
   h('button',{class:'btn',onclick:fit},'Fit'),
+  folds.length>0&&[h('button',{class:'btn',id:'collapseall',onclick:()=>foldAll(folds,true)},'Collapse all'),h('button',{class:'btn',id:'expandall',onclick:()=>foldAll(folds,false)},'Expand all')],
   (showDone||doneCount()>0)&&doneButton(),
   h('button',{class:'btn','aria-label':'Shortcuts and mouse help',onclick:openHelp},'?'));
  mapApi={zoomBy:f=>setZoom(zoom*f),reset:()=>setZoom(1),fit,pan:(x,y)=>map.scrollBy(x,y)};
  queueMicrotask(()=>{map.style.height=Math.max(280,innerHeight-map.getBoundingClientRect().top-scrollY-document.querySelector('.dock').offsetHeight-10)+'px';
   place();if(autoFit)fit();else{map.scrollLeft=scrollAt.x;map.scrollTop=scrollAt.y}paint(performance.now());draw=paint});
- return[h('div',{class:'head'},h('h1',null,'My board'),controls),map]}
+ const up=bt?.path.at(-2);
+ const heading=bt?h('div',{class:'crumb'},h('button',{class:'link',id:'back',onclick:()=>{board=up?{task:bt.t.id,node:up.id}:null;target=null;autoFit=true;resetAdd();render()}},'‹ '+(up?label(up):'My board')),h('h1',null,label(bt.n))):h('h1',null,'My board');
+ return[h('div',{class:'head'},heading,controls),map]}
+
 (function loop(ms){if(floating&&draw&&!dragging)draw(ms);requestAnimationFrame(loop)})(0);
 let onResize;
 addEventListener('resize',()=>{clearTimeout(onResize);onResize=setTimeout(()=>{if(draw&&!dragging)render()},200)});
@@ -472,7 +486,7 @@ document.fonts?.ready.then(()=>{if(draw)render()});
 
 function tasksView(){
  if(here){const t=tasks.find(x=>x.id===here.task),path=t&&find(t,here.node);if(path)return itemView(t,path);here=null}
- if(!boardList().length)return[h('h1',null,'My board'),h('div',{class:'empty'},h('p',null,doneCount()?'All clear. Type the next thing below.':'Nothing here yet. Type one thing below and press Add.'),doneCount()>0&&doneButton())];
+ if(!board&&!boardList().length)return[h('h1',null,'My board'),h('div',{class:'empty'},h('p',null,doneCount()?'All clear. Type the next thing below.':'Nothing here yet. Type one thing below and press Add.'),doneCount()>0&&doneButton())];
  return mapView()}
 
 /* a late save from a date or time box must use the newest copy of the task */
@@ -481,7 +495,8 @@ function setField(t,id,patch){if(!tasks.some(x=>x.id===t.id))return;t=fresh(t);c
  change(t,id,x=>setWhen(x,patch.time&&!x.due?{...patch,due:plus(0)}:patch))}
 function itemView(t,path){const n=path.at(-1),up=path.at(-2),gone=!!(t.done||t.deletedAt),past=gone||view==='history',isTask=n===t;
  const open=kids(n).filter(c=>past||!c.done),done=past?[]:kids(n).filter(c=>c.done);
- const back=h('button',{class:'link',id:'back',onclick:()=>{if(up)openItem(t,up.id);else show(view)}},'‹ '+(up?label(up):view==='history'?'History':'My board'));
+  const toBoard=view==='tasks'&&(here.fb||(board?n.id===board.node||up?.id===board.node:false));
+ const back=h('button',{class:'link',id:'back',onclick:()=>{if(toBoard){here=null;renaming=false;sure=false;autoFit=true;resetAdd();render()}else if(up)openItem(t,up.id);else show(view)}},'‹ '+(toBoard?(boardItem()?label(boardItem().n):'My board'):up?label(up):view==='history'?'History':'My board'));
  const startRename=()=>{renaming=true;render();$('rename').focus()};
  let title=h('h1',null,past?label(n):h('button',{type:'button',title:'Tap to rename',onclick:startRename},label(n)));
  if(renaming){const inp=h('textarea',{id:'rename',rows:3,maxLength:1000,'aria-label':'Title',onkeydown:e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();inp.form.requestSubmit();noteOpen=true;render();$('note')?.focus()}}});inp.value=label(n);
@@ -680,33 +695,35 @@ setInterval(checkReminders,10000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkReminders()});
 
 /* ---------- phone back button: go to the previous screen instead of leaving ---------- */
-const route=()=>JSON.stringify([view,here]);
+const route=()=>JSON.stringify([view,here,board]);
 let trail=[],goingBack=false,popping=false;
 function remember(){
  if(popping||goingBack)return;const r=route();
  try{
-  if(!trail.length){trail=[r];history.replaceState({i:0,view,here},'');return}
+  if(!trail.length){trail=[r];history.replaceState({i:0,view,here,board},'');return}
   if(trail.at(-1)===r)return;
   if(trail.at(-2)===r){goingBack=true;trail.pop();history.back();return}
-  trail.push(r);history.pushState({i:trail.length-1,view,here},'')
+  trail.push(r);history.pushState({i:trail.length-1,view,here,board},'')
  }catch{}}
 addEventListener('popstate',e=>{const st=e.state;if(!st)return;
  if(goingBack){goingBack=false;remember();return}
- view=st.view;here=st.here;target=null;renaming=false;sure=false;$('menu').hidden=true;document.activeElement?.blur();resetAdd();
+ view=st.view;here=st.here;board=st.board||null;autoFit=true;target=null;renaming=false;sure=false;$('menu').hidden=true;document.activeElement?.blur();resetAdd();
  trail.length=st.i+1;trail[st.i]=route();popping=true;render();popping=false;trail[st.i]=route()});
 
 function render(){
  if(quiet||dragging)return;closeBox();flushNote();draw=null;mapApi=null;$('menu').hidden=true;
+ if(board&&ready){const bt=tasks.find(x=>x.id===board.task);if(!bt||bt.deletedAt||!find(bt,board.node))board=null}
  const onMap=view==='tasks'&&!here&&ready;$('view').classList.toggle('wide',onMap);document.body.classList.toggle('mapping',onMap);
  const a=document.activeElement,keep=a&&a.id&&$('view').contains(a)?{id:a.id,v:a.value}:null;
  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===view));
  const body=view==='help'?helpView():view==='sync'&&standalone&&ready?syncView():!ready?[h('p',null,status)]:view==='dates'?datesView():view==='history'?historyView():tasksView();
- $('view').replaceChildren(...[body,ready&&status&&!(onMap&&boardList().length)?h('h2',null,status):null].flat(4).filter(Boolean));
+ $('view').replaceChildren(...[body,ready&&status&&!(onMap&&(board||boardList().length))?h('h2',null,status):null].flat(4).filter(Boolean));
  const t=here&&tasks.find(x=>x.id===here.task),path=t&&find(t,here.node);
- $('add').hidden=view!=='tasks'||!!(t&&(t.done||t.deletedAt))||!!(path&&path.length>MAX);
+ const inside=onMap&&boardItem();
+ $('add').hidden=view!=='tasks'||!!(t&&(t.done||t.deletedAt))||!!(path&&path.length>MAX)||!!(inside&&inside.path.length>MAX);
  const pt=onMap&&target&&tasks.find(x=>x.id===target.task),pp=pt&&!pt.done&&!pt.deletedAt&&find(pt,target.node);
- if(!pp)target=null;$('untarget').hidden=!pp;
- const hint=path?'Add a step inside this':pp?'Add a step under '+label(pp.at(-1)):'Add a new task';$('new').placeholder=hint;$('new').setAttribute('aria-label',hint);
+ if(!pp)target=null;$('untarget').hidden=!pp;$('untarget').textContent=inside?'Add to this board instead':'Add a new task instead';
+ const hint=path?'Add a step inside this':pp?'Add a step under '+label(pp.at(-1)):inside?'Add inside '+label(inside.n):'Add a new task';$('new').placeholder=hint;$('new').setAttribute('aria-label',hint);
  if(keep&&$(keep.id)){const e=$(keep.id);if(e.type==='text')e.value=keep.v;e.focus()}
  if(ready){remember();drawAlerts()}
 }
@@ -717,6 +734,7 @@ const item=(taskId,id)=>{const t=tasks.find(x=>x.id===taskId),p=t&&find(t,id);re
 /* what a card can do, shared by the right-click menu and the letter keys */
 const actions={
  open:['Open','Enter',c=>openItem(c.t,c.n.id)],
+ board:['Open its board','B',c=>openBoard(c.t,c.n.id)],
  add:['Add a step under it','A',c=>{if(c.path.length>MAX)return;target={task:c.t.id,node:c.n.id};closed.delete(c.n.id);render();$('new').focus()}],
  done:['Done / not done','D',c=>toggle(c.t,c.n.id)],
  today:['Due today','Y',c=>change(c.t,c.n.id,x=>setWhen(x,{due:plus(0)}))],
@@ -732,12 +750,12 @@ function openHelp(){show('help')}
 function helpView(){
  const panel=(title,list)=>h('section',{class:'panel'},h('h2',null,title),h('dl',null,list.flatMap(([k,v])=>[h('dt',null,k),h('dd',null,v)])));
  return[h('h1',null,'Help'),
-  panel('How it works',[['Add','Type in the box at the bottom of the board'],['Description','Press Enter after the title to write it'],['Enter key','Title, description, date, time, then Add'],['Save a new task','Tap Add, or press Ctrl or ⌘ + Enter'],['New line in description','Shift + Enter on a computer, Enter on a phone'],['+ on a card','Add a step under it'],['Circle','Mark it done'],['Card name','Open it: description, date, reminders'],['Finished ones','Hidden from the board. Tap Show done to see them'],['History','Finished tasks, with date and time'],['Time and reminders','Open a card, add a time, then set reminders'],['Phone back button','Goes to the previous screen']]),
+  panel('How it works',[['Add','Type in the box at the bottom of the board'],['Description','Press Enter after the title to write it'],['Enter key','Title, description, date, time, then Add'],['Save a new task','Tap Add, or press Ctrl or ⌘ + Enter'],['New line in description','Shift + Enter on a computer, Enter on a phone'],['Open board','A board of its own for that card, with everything inside it'],['+ on a card','Add a step under it'],['Circle','Mark it done'],['Card name','Open it: description, date, reminders'],['Finished ones','Hidden from the board. Tap Show done to see them'],['History','Finished tasks, with date and time'],['Time and reminders','Open a card, add a time, then set reminders'],['Phone back button','Goes to the previous screen']]),
   h('section',{class:'panel'},h('h2',null,'Notifications'),notifyRow()),
   panel('Learn these 4 keys first',[['Esc','Close, cancel or go back'],['N','New task'],['A','Add a step under the card your mouse is on'],['D','Mark that card done']]),
   panel('Mouse and trackpad',[['Scroll wheel','Zoom in and out where you point'],['Trackpad: two fingers','Move the board'],['Trackpad: pinch','Zoom in and out'],['Shift + wheel','Scroll the board'],['Drag','Move around the board'],['Double-click empty space','New task'],['Right-click','Menu of actions'],['Pinch (phone)','Zoom in and out']]),
-  panel('More board keys',[['+  −  0','Zoom in, out, normal size'],['F','Fit everything on screen'],['P','Stop or start floating'],['H','Show or hide finished ones'],['Arrow keys','Go card to card, or move around']]),
-  panel('More card keys',[['Enter','Open the chosen card'],['Y','Due today'],['R','Rename'],['C','Fold or unfold'],['Del','Delete']]),
+  panel('More board keys',[['+  −  0','Zoom in, out, normal size'],['F','Fit everything on screen'],['P','Stop or start floating'],['Collapse all / Expand all','Fold or open every ▾ on the board'],['H','Show or hide finished ones'],['Arrow keys','Go card to card, or move around']]),
+  panel('More card keys',[['Enter','Open the chosen card'],['B','Open its board'],['Y','Due today'],['R','Rename'],['C','Fold or unfold'],['Del','Delete']]),
   panel('Anywhere',[[standalone?'1  2  3  4  5':'1  2  3  4',standalone?'Board, Dates, History, Help, Sync':'Board, Dates, History, Help'],...(standalone?[['S','Sync now']]:[]),['Ctrl or ⌘ + Z','Undo the last done or delete'],['?','Open this Help screen']]),
   !standalone&&backupPanel()]}
 let hovered=null;
@@ -745,8 +763,9 @@ addEventListener('pointerover',e=>{hovered=e.target.closest?.('.float[data-id]')
 const cardEl=id=>document.querySelector(`.float[data-id="${CSS.escape(id)}"]`);
 const focusCard=id=>{const b=$('n-'+id);if(b){b.focus({preventScroll:true});b.scrollIntoView({block:'nearest',inline:'nearest'})}};
 function step(c,key){
- if(!c){const t=boardList()[0];if(t)focusCard(t.id);return}
- const up=c.path.at(-2),sibs=up?shown(kids(up)):boardList(),i=sibs.findIndex(x=>x.id===c.n.id);
+ const bt=boardItem(),roots=bt?shown(kids(bt.n)):boardList();
+ if(!c){if(roots[0])focusCard(roots[0].id);return}
+ const up=c.path.at(-2),sibs=up&&up.id!==board?.node?shown(kids(up)):roots,i=sibs.findIndex(x=>x.id===c.n.id);
  const to=key==='ArrowLeft'?up:key==='ArrowRight'?(closed.has(c.n.id)?null:shown(kids(c.n))[0]):sibs[i+(key==='ArrowDown'?1:-1)];
  if(to)focusCard(to.id)}
 addEventListener('keydown',e=>{
@@ -756,7 +775,7 @@ addEventListener('keydown',e=>{
   if(renaming){renaming=false;render();return}
   if(typing){const had=a.id==='new'&&(a.value||target);if(a.id==='new'){resetAdd();target=null}a.blur();if(had)render();return}
   if(target){target=null;render();return}
-  if(here){$('back')?.click();return}
+  if(here||board){$('back')?.click();return}
   if(a&&a!==document.body){a.blur();return}
   if(view!=='tasks')show('tasks');return}
  if(typing)return;
