@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-f794UTxi6FkemQeLwBXZwZb0zKN1MSxdljY0qN09LFY='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Y6AfGmaIP3hpeUBEFib6S1gX6LyGcXnYMKKeW8LIML0='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -173,7 +173,8 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const plus=n=>{const d=new Date();d.setDate(d.getDate()+n);return iso(d)};
 const copy=t=>JSON.parse(JSON.stringify(t));
-let tasks=[],view='tasks',here=null,board=null,day=null,renaming=false,newDue=null,col=null,ready=false,status='Loading your tasks…',sure=false;
+let lastBoard=null;try{lastBoard=JSON.parse(localStorage.getItem('lastboard'))}catch{}
+let tasks=[],view='tasks',here=null,board=lastBoard,day=null,renaming=false,newDue=null,col=null,ready=false,status='Loading your tasks…',sure=false;
 try{const v=localStorage.getItem('view2');if(['tasks','dates','history','help','sync'].includes(v))view=v}catch{}
 
 /* saving: private per person in the artifact database, browser storage if that is unavailable */
@@ -238,7 +239,7 @@ function remove(t,id){t=fresh(t);const before=copy(t);
  if(id===t.id){here=null;put({...copy(t),deletedAt:Date.now()});toast('Moved to History.',()=>put(before))}
  else{here={task:t.id,node:find(t,id).at(-2).id};change(t,id,(x,up)=>{up.steps=up.steps.filter(c=>c.id!==id)});toast('Step removed.',()=>put(before))}}
 
-function show(v){flushNote();autoFit=true;view=v;here=null;board=null;target=null;renaming=false;sure=false;day=null;resetAdd();try{localStorage.setItem('view2',v)}catch{}scrollTo(0,0);render()}
+function show(v){flushNote();autoFit=true;view=v;here=null;board=v==='tasks'?lastBoard:null;target=null;renaming=false;sure=false;day=null;resetAdd();try{localStorage.setItem('view2',v)}catch{}scrollTo(0,0);render()}
 function openItem(t,id,fromBoard){flushNote();remOpen=false;noteOpen=false;target=null;if(view!=='history'){if(view!=='tasks')board=null;view='tasks'}here={task:t.id,node:id,...(fromBoard&&{fb:true})};renaming=false;sure=false;resetAdd();scrollTo(0,0);render()}
 
 /* date buttons, used when adding and when editing */
@@ -391,8 +392,12 @@ const doneButton=()=>h('button',{class:'btn',id:'donebtn','aria-pressed':String(
 const W=168,GAPX=56,GAPY=18;
 let closed=new Set();try{closed=new Set(JSON.parse(localStorage.getItem('closed'))||[])}catch{}
 function fold(id){closed.has(id)?closed.delete(id):closed.add(id);try{localStorage.setItem('closed',JSON.stringify([...closed]))}catch{}render()}
-function foldAll(ids,shut){for(const id of ids)shut?closed.add(id):closed.delete(id);try{localStorage.setItem('closed',JSON.stringify([...closed]))}catch{}target=null;autoFit=true;render();$(shut?'collapseall':'expandall')?.focus()}
-let dragging=false,draw=null,target=null,zoom=1,autoFit=true,scrollAt={x:0,y:0},floating=!matchMedia('(prefers-reduced-motion:reduce)').matches;
+function foldAll(ids,shut){for(const id of ids)shut?closed.add(id):closed.delete(id);try{localStorage.setItem('closed',JSON.stringify([...closed]))}catch{}target=null;autoFit=true;render();$('foldall')?.focus()}
+/* where you left each board: zoom and position, kept until Fit is pressed */
+let spots={},spotTimer;try{spots=JSON.parse(localStorage.getItem('spots')||'{}')||{}}catch{}
+const saveSpots=()=>{clearTimeout(spotTimer);spotTimer=null;try{localStorage.setItem('spots',JSON.stringify(spots))}catch{}};
+addEventListener('pagehide',()=>{if(spotTimer)saveSpots()});
+let dragging=false,draw=null,target=null,zoom=1,autoFit=true,floating=!matchMedia('(prefers-reduced-motion:reduce)').matches;
 try{const f=localStorage.getItem('floating');if(f)floating=f==='1'}catch{}
 /* each card has a board of its own: the card in the middle, everything inside it around it */
 function openBoard(t,id){flushNote();view='tasks';here=null;board={task:t.id,node:id};target=null;renaming=false;sure=false;autoFit=true;resetAdd();render()}
@@ -442,16 +447,18 @@ function mapView(){
   const onUp=()=>{removeEventListener('pointermove',onMove);removeEventListener('pointerup',onUp);removeEventListener('pointercancel',onUp);dragging=false;
    if(!moved)return;const stop=c=>{c.stopPropagation();c.preventDefault()};addEventListener('click',stop,{capture:true,once:true});setTimeout(()=>removeEventListener('click',stop,true),50)};
   addEventListener('pointermove',onMove);addEventListener('pointerup',onUp);addEventListener('pointercancel',onUp)};
- map.onscroll=()=>{scrollAt={x:map.scrollLeft,y:map.scrollTop}};
- const setZoom=(z,cx=map.clientWidth/2,cy=map.clientHeight/2)=>{autoFit=false;z=Math.min(1.6,Math.max(Math.min(.3,zoom),z));const px=(map.scrollLeft+cx)/zoom,py=(map.scrollTop+cy)/zoom;zoom=z;size();map.scrollLeft=px*z-cx;map.scrollTop=py*z-cy};
- const fit=()=>{autoFit=true;const w=Math.max(...nodes.map(o=>o.x+W))+24,H=Math.max(...nodes.map(o=>o.y+o.h))+24;zoom=Math.min(1,map.clientWidth/w,map.clientHeight/H);size();map.scrollLeft=map.scrollTop=0};
+ const spot=board?board.task+':'+board.node:'main';
+ const keep=()=>{autoFit=false;spots[spot]={z:zoom,x:map.scrollLeft,y:map.scrollTop};clearTimeout(spotTimer);spotTimer=setTimeout(saveSpots,250)};
+ map.onscroll=()=>{if(map.isConnected&&(!autoFit||map.scrollLeft||map.scrollTop))keep()};
+ const setZoom=(z,cx=map.clientWidth/2,cy=map.clientHeight/2)=>{autoFit=false;z=Math.min(1.6,Math.max(Math.min(.3,zoom),z));const px=(map.scrollLeft+cx)/zoom,py=(map.scrollTop+cy)/zoom;zoom=z;size();map.scrollLeft=px*z-cx;map.scrollTop=py*z-cy;keep()};
+ const fit=()=>{autoFit=true;if(spots[spot]){delete spots[spot];saveSpots()}const w=Math.max(...nodes.map(o=>o.x+W))+24,H=Math.max(...nodes.map(o=>o.y+o.h))+24;zoom=Math.min(1,map.clientWidth/w,map.clientHeight/H);size();map.scrollLeft=map.scrollTop=0};
  const at=(x,y)=>{const r=map.getBoundingClientRect();return[x-r.left,y-r.top]};
  /* trackpad: two fingers move, pinch zooms. Mouse wheel: zooms. Browsers don't say which one it is, so go by the shape of the scroll:
     a wheel notch is straight up or down in steps of 120; a trackpad sends small or uneven or sideways steps */
  let padUntil=0;
  const fromTrackpad=e=>e.timeStamp<padUntil||(e.deltaMode===0&&(e.deltaX!==0||(Math.abs(e.deltaY)<40&&!(e.wheelDeltaY&&Math.abs(e.wheelDeltaY)%120===0))));
  map.addEventListener('wheel',e=>{if(e.shiftKey&&!e.ctrlKey)return;e.preventDefault();const unit=e.deltaMode===1?30:1;
-  if(!e.ctrlKey&&fromTrackpad(e)){padUntil=e.timeStamp+500;autoFit=false;map.scrollBy(e.deltaX*unit,e.deltaY*unit);return}
+  if(!e.ctrlKey&&fromTrackpad(e)){padUntil=e.timeStamp+500;autoFit=false;map.scrollBy(e.deltaX*unit,e.deltaY*unit);keep();return}
   const d=e.deltaY*unit;setZoom(zoom*Math.exp(-Math.max(-60,Math.min(60,d))*(e.ctrlKey?.012:.002)),...at(e.clientX,e.clientY))},{passive:false});
  /* Safari on a Mac reports a pinch its own way */
  let from=1;
@@ -469,12 +476,12 @@ function mapView(){
   h('button',{class:'btn','aria-label':'Zoom in',onclick:()=>setZoom(zoom+.2)},'+'),
   h('button',{class:'btn','aria-pressed':String(floating),onclick:()=>{floating=!floating;try{localStorage.setItem('floating',floating?'1':'0')}catch{}render()}},floating?'Stop floating':'Float'),
   h('button',{class:'btn',onclick:fit},'Fit'),
-  folds.length>0&&[h('button',{class:'btn',id:'collapseall',onclick:()=>foldAll(folds,true)},'Collapse all'),h('button',{class:'btn',id:'expandall',onclick:()=>foldAll(folds,false)},'Expand all')],
+  folds.length>0&&(()=>{const open=folds.some(id=>!closed.has(id));return h('button',{class:'btn',id:'foldall',onclick:()=>foldAll(folds,open)},open?'Collapse all':'Expand all')})(),
   (showDone||doneCount()>0)&&doneButton(),
   h('button',{class:'btn','aria-label':'Shortcuts and mouse help',onclick:openHelp},'?'));
  mapApi={zoomBy:f=>setZoom(zoom*f),reset:()=>setZoom(1),fit,pan:(x,y)=>map.scrollBy(x,y)};
  queueMicrotask(()=>{map.style.height=Math.max(280,innerHeight-map.getBoundingClientRect().top-scrollY-document.querySelector('.dock').offsetHeight-10)+'px';
-  place();if(autoFit)fit();else{map.scrollLeft=scrollAt.x;map.scrollTop=scrollAt.y}paint(performance.now());draw=paint});
+  place();const at2=spots[spot];if(at2){autoFit=false;zoom=at2.z;size();map.scrollLeft=at2.x;map.scrollTop=at2.y}else fit();paint(performance.now());draw=paint});
  const up=bt?.path.at(-2);
  const heading=bt?h('div',{class:'crumb'},h('button',{class:'link',id:'back',onclick:()=>{board=up?{task:bt.t.id,node:up.id}:null;target=null;autoFit=true;resetAdd();render()}},'‹ '+(up?label(up):'My board')),h('h1',null,label(bt.n))):h('h1',null,'My board');
  return[h('div',{class:'head'},heading,controls),map]}
@@ -496,7 +503,7 @@ function setField(t,id,patch){if(!tasks.some(x=>x.id===t.id))return;t=fresh(t);c
 function itemView(t,path){const n=path.at(-1),up=path.at(-2),gone=!!(t.done||t.deletedAt),past=gone||view==='history',isTask=n===t;
  const open=kids(n).filter(c=>past||!c.done),done=past?[]:kids(n).filter(c=>c.done);
   const toBoard=view==='tasks'&&(here.fb||(board?n.id===board.node||up?.id===board.node:false));
- const back=h('button',{class:'link',id:'back',onclick:()=>{if(toBoard){here=null;renaming=false;sure=false;autoFit=true;resetAdd();render()}else if(up)openItem(t,up.id);else show(view)}},'‹ '+(toBoard?(boardItem()?label(boardItem().n):'My board'):up?label(up):view==='history'?'History':'My board'));
+ const back=h('button',{class:'link',id:'back',onclick:()=>{if(toBoard){here=null;renaming=false;sure=false;autoFit=true;resetAdd();render()}else if(up)openItem(t,up.id);else if(view==='tasks'){here=null;board=null;resetAdd();render()}else show(view)}},'‹ '+(toBoard?(boardItem()?label(boardItem().n):'My board'):up?label(up):view==='history'?'History':'My board'));
  const startRename=()=>{renaming=true;render();$('rename').focus()};
  let title=h('h1',null,past?label(n):h('button',{type:'button',title:'Tap to rename',onclick:startRename},label(n)));
  if(renaming){const inp=h('textarea',{id:'rename',rows:3,maxLength:1000,'aria-label':'Title',onkeydown:e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();inp.form.requestSubmit();noteOpen=true;render();$('note')?.focus()}}});inp.value=label(n);
@@ -713,7 +720,8 @@ addEventListener('popstate',e=>{const st=e.state;if(!st)return;
 function render(){
  if(quiet||dragging)return;closeBox();flushNote();draw=null;mapApi=null;$('menu').hidden=true;
  if(board&&ready){const bt=tasks.find(x=>x.id===board.task);if(!bt||bt.deletedAt||!find(bt,board.node))board=null}
- const onMap=view==='tasks'&&!here&&ready;$('view').classList.toggle('wide',onMap);document.body.classList.toggle('mapping',onMap);
+ const onMap=view==='tasks'&&!here&&ready;
+ if(onMap){lastBoard=board;try{localStorage.setItem('lastboard',JSON.stringify(board))}catch{}}$('view').classList.toggle('wide',onMap);document.body.classList.toggle('mapping',onMap);
  const a=document.activeElement,keep=a&&a.id&&$('view').contains(a)?{id:a.id,v:a.value}:null;
  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===view));
  const body=view==='help'?helpView():view==='sync'&&standalone&&ready?syncView():!ready?[h('p',null,status)]:view==='dates'?datesView():view==='history'?historyView():tasksView();
@@ -754,7 +762,7 @@ function helpView(){
   h('section',{class:'panel'},h('h2',null,'Notifications'),notifyRow()),
   panel('Learn these 4 keys first',[['Esc','Close, cancel or go back'],['N','New task'],['A','Add a step under the card your mouse is on'],['D','Mark that card done']]),
   panel('Mouse and trackpad',[['Scroll wheel','Zoom in and out where you point'],['Trackpad: two fingers','Move the board'],['Trackpad: pinch','Zoom in and out'],['Shift + wheel','Scroll the board'],['Drag','Move around the board'],['Double-click empty space','New task'],['Right-click','Menu of actions'],['Pinch (phone)','Zoom in and out']]),
-  panel('More board keys',[['+  −  0','Zoom in, out, normal size'],['F','Fit everything on screen'],['P','Stop or start floating'],['Collapse all / Expand all','Fold or open every ▾ on the board'],['H','Show or hide finished ones'],['Arrow keys','Go card to card, or move around']]),
+  panel('More board keys',[['+  −  0','Zoom in, out, normal size'],['F','Fit everything on screen'],['P','Stop or start floating'],['Collapse all / Expand all','One button: fold or open every ▾'],['Fit','Also forgets the saved position of that board'],['H','Show or hide finished ones'],['Arrow keys','Go card to card, or move around']]),
   panel('More card keys',[['Enter','Open the chosen card'],['B','Open its board'],['Y','Due today'],['R','Rename'],['C','Fold or unfold'],['Del','Delete']]),
   panel('Anywhere',[[standalone?'1  2  3  4  5':'1  2  3  4',standalone?'Board, Dates, History, Help, Sync':'Board, Dates, History, Help'],...(standalone?[['S','Sync now']]:[]),['Ctrl or ⌘ + Z','Undo the last done or delete'],['?','Open this Help screen']]),
   !standalone&&backupPanel()]}
