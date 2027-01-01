@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Y6AfGmaIP3hpeUBEFib6S1gX6LyGcXnYMKKeW8LIML0='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-iBcAHwr55b7HonUU7ZwNnH9BAG9OR/mbm/VD+tuHCb4='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -389,13 +389,13 @@ const boardList=()=>(showDone?tasks.filter(t=>!t.deletedAt):live()).sort((a,b)=>
 const doneCount=()=>tasks.filter(t=>!t.deletedAt).flatMap(t=>walk(t)).filter(x=>x.n.done).length;
 const doneButton=()=>h('button',{class:'btn',id:'donebtn','aria-pressed':String(showDone),onclick:()=>{showDone=!showDone;try{localStorage.setItem('showDone',showDone?'1':'0')}catch{}autoFit=true;render();$('donebtn')?.focus()}},showDone?'Hide done':'Show done ('+doneCount()+')');
 /* the map: one hub, every task and step as a floating card, arrows from parent to child */
-const W=168,GAPX=56,GAPY=18;
+const W=168,GAPX=18,GAPY=48;
 let closed=new Set();try{closed=new Set(JSON.parse(localStorage.getItem('closed'))||[])}catch{}
 function fold(id){closed.has(id)?closed.delete(id):closed.add(id);try{localStorage.setItem('closed',JSON.stringify([...closed]))}catch{}render()}
 function foldAll(ids,shut){for(const id of ids)shut?closed.add(id):closed.delete(id);try{localStorage.setItem('closed',JSON.stringify([...closed]))}catch{}target=null;autoFit=true;render();$('foldall')?.focus()}
 /* where you left each board: zoom and position, kept until Fit is pressed */
-let spots={},spotTimer;try{spots=JSON.parse(localStorage.getItem('spots')||'{}')||{}}catch{}
-const saveSpots=()=>{clearTimeout(spotTimer);spotTimer=null;try{localStorage.setItem('spots',JSON.stringify(spots))}catch{}};
+let spots={},spotTimer;try{spots=JSON.parse(localStorage.getItem('spots2')||'{}')||{}}catch{}
+const saveSpots=()=>{clearTimeout(spotTimer);spotTimer=null;try{localStorage.setItem('spots2',JSON.stringify(spots))}catch{}};
 addEventListener('pagehide',()=>{if(spotTimer)saveSpots()});
 let dragging=false,draw=null,target=null,zoom=1,autoFit=true,floating=!matchMedia('(prefers-reduced-motion:reduce)').matches;
 try{const f=localStorage.getItem('floating');if(f)floating=f==='1'}catch{}
@@ -427,18 +427,21 @@ function mapView(){
   node.kids=k.map(c=>make(hub?(bt?bt.t:c):t,c,node,depth+1));return node}
  const root=make(null,null,null,0);
  function place(){
+  /* top to bottom: one row for each level, a parent sits above the middle of its steps */
+  const rows=[];for(const o of nodes){o.h=o.el.offsetHeight;rows[o.depth]=Math.max(rows[o.depth]||0,o.h)}
+  const tops=[24];rows.forEach((H,i)=>tops[i+1]=tops[i]+H+GAPY);
   let cursor=24;
-  (function auto(o){const H=o.el.offsetHeight,start=cursor;o.h=H;o.ax=24+o.depth*(W+GAPX);
-   if(!o.kids.length){o.ay=cursor;cursor+=H+GAPY;return}
-   o.kids.forEach(auto);const a=o.kids[0],b=o.kids.at(-1);o.ay=Math.max(start,(a.ay+a.h/2+b.ay+b.h/2)/2-H/2);cursor=Math.max(cursor,o.ay+H+GAPY)})(root);
+  (function auto(o){o.ay=tops[o.depth];
+   if(!o.kids.length){o.ax=cursor;cursor+=W+GAPX;return}
+   o.kids.forEach(auto);o.ax=(o.kids[0].ax+o.kids.at(-1).ax)/2})(root);
   for(const o of nodes){o.x=o.ax;o.y=o.ay;o.el.style.left=o.x+'px';o.el.style.top=o.y+'px'}
   size()}
  function size(){const w=Math.max(...nodes.map(o=>o.x+W))+80,H=Math.max(...nodes.map(o=>o.y+o.h))+80;
   plane.style.width=w+'px';plane.style.height=H+'px';plane.style.transform=`scale(${zoom})`;sizer.style.width=w*zoom+'px';sizer.style.height=H*zoom+'px';map.style.backgroundSize=24*zoom+'px '+24*zoom+'px'}
  function paint(ms){
   for(const o of nodes){o.bob=floating?Math.sin(ms/900+o.phase)*4:0;o.el.style.transform=`translateY(${o.bob}px)`}
-  for(const o of nodes){if(!o.wire)continue;const a=o.parent,x1=a.x+W,y1=a.y+a.h/2+a.bob,x2=o.x-3,y2=o.y+o.h/2+o.bob,c=Math.max(30,Math.abs(x2-x1)/2);
-   o.wire.setAttribute('d',`M${x1} ${y1}C${x1+c} ${y1} ${x2-c} ${y2} ${x2} ${y2}`)}}
+  for(const o of nodes){if(!o.wire)continue;const a=o.parent,x1=a.x+W/2,y1=a.y+a.h+a.bob,x2=o.x+W/2,y2=o.y+o.bob-3,c=Math.max(20,(y2-y1)/2);
+   o.wire.setAttribute('d',`M${x1} ${y1}C${x1} ${y1+c} ${x2} ${y2-c} ${x2} ${y2}`)}}
  /* mouse drag moves the view, never the cards (touch scrolls by itself) */
  map.onpointerdown=e=>{
   if(e.button||e.pointerType!=='mouse'||e.target.closest('.tools'))return;
@@ -774,7 +777,7 @@ function step(c,key){
  const bt=boardItem(),roots=bt?shown(kids(bt.n)):boardList();
  if(!c){if(roots[0])focusCard(roots[0].id);return}
  const up=c.path.at(-2),sibs=up&&up.id!==board?.node?shown(kids(up)):roots,i=sibs.findIndex(x=>x.id===c.n.id);
- const to=key==='ArrowLeft'?up:key==='ArrowRight'?(closed.has(c.n.id)?null:shown(kids(c.n))[0]):sibs[i+(key==='ArrowDown'?1:-1)];
+ const to=key==='ArrowUp'?up:key==='ArrowDown'?(closed.has(c.n.id)?null:shown(kids(c.n))[0]):sibs[i+(key==='ArrowRight'?1:-1)];
  if(to)focusCard(to.id)}
 addEventListener('keydown',e=>{
  const a=document.activeElement,typing=a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'),mod=e.ctrlKey||e.metaKey;
