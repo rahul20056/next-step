@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-iBcAHwr55b7HonUU7ZwNnH9BAG9OR/mbm/VD+tuHCb4='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-0sFMiBUiwP4TxgreESW/gBQAXz6geZoDJWSJFLBcCwc='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -203,7 +203,7 @@ const label=n=>n.text??n.title;
 function find(n,id,path=[]){const p=[...path,n];if(n.id===id)return p;for(const c of kids(n)){const r=find(c,id,p);if(r)return r}return null}
 function mark(n,v){if(v){if(!n.done)n.doneAt=Date.now()}else delete n.doneAt;n.done=v}
 function setAll(n,v){mark(n,v);kids(n).forEach(c=>setAll(c,v))}
-function sync(n){if(kids(n).length){kids(n).forEach(sync);mark(n,kids(n).every(c=>c.done))}}
+function rollUp(n){if(kids(n).length){kids(n).forEach(rollUp);mark(n,kids(n).every(c=>c.done))}}
 const live=()=>tasks.filter(t=>!t.done&&!t.deletedAt).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999')||a.created-b.created);
 /* every item with its path, its task and the date it inherits from above */
 function walk(t,n=t,path=[],inh=null){const p=[...path,n],eff=n.due||inh;return[{t,n,path:p,eff},...kids(n).flatMap(c=>walk(t,c,p,eff))]}
@@ -233,7 +233,7 @@ function flushNote(){clearTimeout(draftT);const d=draft;draft=null;if(!d)return;
 /* buttons drawn earlier may hold an older copy of the task, so always start from the newest one */
 function fresh(t){flushNote();return tasks.find(x=>x.id===t.id)||t}
 addEventListener('pagehide',flushNote);
-function change(t,id,fn){t=fresh(t);const n=copy(t),p=find(n,id);fn(p.at(-1),p.at(-2),n);sync(n);put(n);return n}
+function change(t,id,fn){t=fresh(t);const n=copy(t),p=find(n,id);fn(p.at(-1),p.at(-2),n);rollUp(n);put(n);return n}
 function toggle(t,id){t=fresh(t);const before=copy(t);let v;change(t,id,x=>{v=!x.done;setAll(x,v)});if(v)toast('Done. Nice work.',()=>put(before))}
 function remove(t,id){t=fresh(t);const before=copy(t);
  if(id===t.id){here=null;put({...copy(t),deletedAt:Date.now()});toast('Moved to History.',()=>put(before))}
@@ -567,8 +567,10 @@ const TE=new TextEncoder(),TD=new TextDecoder();
 const b64=u=>{let t='';for(let i=0;i<u.length;i+=32768)t+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(t)};
 const unb64=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
 async function deriveKey(pass,salt){const km=await crypto.subtle.importKey('raw',TE.encode(pass),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
-async function enc(o){const iv=crypto.getRandomValues(new Uint8Array(12)),d=await crypto.subtle.encrypt({name:'AES-GCM',iv},KEY,TE.encode(JSON.stringify(o)));return JSON.stringify({v:1,iv:b64(iv),d:b64(new Uint8Array(d))})}
-async function dec(t){const o=JSON.parse(t);return JSON.parse(TD.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(o.iv)},KEY,unb64(o.d))))}
+const through=async(bytes,stream)=>new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+async function enc(o){const iv=crypto.getRandomValues(new Uint8Array(12));let bytes=TE.encode(JSON.stringify(o));const z=bytes.length>20000&&!!window.CompressionStream;if(z)bytes=await through(bytes,new CompressionStream('gzip'));
+ const d=await crypto.subtle.encrypt({name:'AES-GCM',iv},KEY,bytes);return JSON.stringify({v:1,...(z&&{z:1}),iv:b64(iv),d:b64(new Uint8Array(d))})}
+async function dec(t){const o=JSON.parse(t);let bytes=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(o.iv)},KEY,unb64(o.d)));if(o.z)bytes=await through(bytes,new DecompressionStream('gzip'));return JSON.parse(TD.decode(bytes))}
 const api=(path,o={})=>fetch('https://api.github.com/repos/'+encodeURIComponent(cfg.owner)+'/'+encodeURIComponent(cfg.repo)+path,{...o,cache:'no-store',headers:{Authorization:'Bearer '+cfg.token,Accept:'application/vnd.github+json',...o.headers}});
 const RAW={headers:{Accept:'application/vnd.github.raw+json'}};
 const apiErr=r=>{const e=new Error(r.status===401?'The access key is wrong or has expired.':r.status===403?'The key needs “Contents: Read and write” for this repo, or GitHub’s limit was reached.':r.status===404?'Repo not found. Check the username, the repo name, and that the key can access it.':'GitHub error '+r.status);e.shown=true;return e};
@@ -583,25 +585,46 @@ function merge(data){const before=JSON.stringify(tasks);
  tasks=[...all.values()].filter(t=>!(gone[t.id]>=(t.u||0)));saveLocal();return before!==JSON.stringify(tasks)}
 const fingerprint=(list,g)=>[...(list||[]).map(t=>t.id+':'+(t.u||0)),...Object.entries(g||{}).map(([k,v])=>'x'+k+':'+v)].sort().join();
 
+/* a copy of the waiting upload, so the service worker can send it if the app is already closed (Chrome, Edge, Android) */
+function outbox(job){return new Promise(done=>{try{const open=indexedDB.open('nextstep-out',1);open.onupgradeneeded=()=>open.result.createObjectStore('box');
+ open.onerror=()=>done();open.onsuccess=()=>{const db=open.result,tx=db.transaction('box','readwrite'),st=tx.objectStore('box');job?st.put(job,'job'):st.delete('job');tx.oncomplete=tx.onerror=tx.onabort=()=>{db.close();done()}}}catch{done()}})}
+const backgroundSend=()=>navigator.serviceWorker?.ready.then(r=>r.sync?.register('nextstep')).catch(()=>{});
+async function upload(sha){
+ const url='https://api.github.com/repos/'+encodeURIComponent(cfg.owner)+'/'+encodeURIComponent(cfg.repo)+'/contents/tasks.json';
+ const body=JSON.stringify({message:'sync',content:b64(TE.encode(await enc({v:1,tasks,gone}))),...(sha&&{sha})});
+ outbox({url,token:cfg.token,body}).then(backgroundSend);
+ const send=keepalive=>api('/contents/tasks.json',{method:'PUT',body,keepalive});
+ let w;/* keepalive lets the upload finish after the app is closed; browsers allow it up to 64 KB */
+ if(body.length<63000){try{w=await send(true)}catch{w=await send(false)}}else w=await send(false);
+ if(w.ok||w.status===409||w.status===422)await outbox(null);
+ if(w.ok)cfg.sha=(await w.json().catch(()=>({}))).content?.sha||null;
+ return w}
 async function syncOnce(){
  if(!KEY)KEY=await deriveKey(cfg.pass,unb64(cfg.salt));
+ /* something to send and we know GitHub's copy: send straight away, one trip. GitHub refuses if another device wrote since */
+ if(cfg.pending&&cfg.sha){const w=await upload(cfg.sha);if(w.ok)return false;if(w.status!==409&&w.status!==422)throw apiErr(w);cfg.sha=null;return true}
  const r=await api('/contents');let sha;
  if(r.ok)sha=(await r.json()).find(f=>f.name==='tasks.json')?.sha;else if(r.status!==404)throw apiErr(r);
+ if(sha&&sha===cfg.sha&&!cfg.pending)return false;
  let remote=null;
  if(sha){const f=await api('/contents/tasks.json',RAW);if(!f.ok)throw apiErr(f);remote=await dec(await f.text());if(merge(remote)&&!typingNote())render()}
- if(remote&&fingerprint(remote.tasks,remote.gone)===fingerprint(tasks,gone))return false;
- const w=await putFile('tasks.json',await enc({v:1,tasks,gone}),sha);
+ if(remote&&fingerprint(remote.tasks,remote.gone)===fingerprint(tasks,gone)){cfg.sha=sha;return false}
+ const w=await upload(sha);
  if(w.status===409||w.status===422)return true;
  if(!w.ok)throw apiErr(w);return false}
 async function sync(){
  if(!cfg.token)return;if(busy){again=true;return}
- busy=true;again=false;lastTry=Date.now();drawSync();const rev=cfg.rev||0;
- try{let retry=true;for(let i=0;i<3&&retry;i++)retry=await syncOnce();if(retry)throw Object.assign(new Error('Another device is syncing. Try again shortly.'),{shown:true});
+ clearTimeout(syncT);busy=true;again=false;lastTry=Date.now();drawSync();const rev=cfg.rev||0;
+ try{let retry=true;for(let i=0;i<4&&retry;i++)retry=await syncOnce();if(retry)throw Object.assign(new Error('Another device is syncing. Try again shortly.'),{shown:true});
   syncErr='';cfg.last=Date.now();if((cfg.rev||0)===rev)cfg.pending=false;saveCfg()}
  catch(e){syncErr=why(e)}
- busy=false;drawSync();if(again)schedule()}
-function schedule(ms=2500){clearTimeout(syncT);syncT=setTimeout(sync,ms)}
+ busy=false;drawSync();if(again||(!syncErr&&cfg.pending))schedule()}
+function schedule(ms=0){clearTimeout(syncT);syncT=setTimeout(sync,ms)}
 function changed(){if(!cfg.token)return;cfg.rev=(cfg.rev||0)+1;cfg.pending=true;saveCfg();schedule()}
+/* leaving the app: send anything still waiting right now */
+function sendNow(){flushNote();if(standalone&&cfg.token&&cfg.pending&&!busy)sync()}
+addEventListener('pagehide',sendNow);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)sendNow()});
 
 async function connect(owner,repo,token,pass,repeat){
  const old=cfg;cfg={owner,repo,token};
@@ -637,7 +660,7 @@ function syncView(){
    h('p',null,'Last sync: '+(cfg.last?stamp(cfg.last):'never')+(cfg.pending?'. Changes are waiting.':'.')),
    syncErr&&h('p',{class:'err'},syncErr),
    h('div',{class:'bar'},h('button',{class:'primary',onclick:()=>sync()},busy?'Syncing…':'Sync now'),
-    h('button',{class:'btn',onclick:()=>{cfg={};KEY=null;syncErr='';saveCfg();drawSync()}},'Disconnect this device'))),backupBox]}
+    h('button',{class:'btn',onclick:()=>{cfg={};KEY=null;syncErr='';saveCfg();outbox(null);drawSync()}},'Disconnect this device'))),backupBox]}
  if(!syncForm){const field=(name,type,value)=>h('input',{type,value:value||'',required:true,autocomplete:'off',autocapitalize:'none',spellcheck:false,id:'sync-'+name});
   const o=field('owner','text'),r=field('repo','text','next-step-data'),t=field('token','password'),p=field('pass','password'),p2=h('input',{type:'password',id:'sync-pass2',autocomplete:'off'}),msg=h('p',{class:'err',role:'alert'}),go=h('button',{class:'primary'},'Connect and sync');
   syncForm=h('section',{class:'panel'},h('h2',null,'Connect this device'),h('form',{onsubmit:async e=>{e.preventDefault();msg.textContent='';
